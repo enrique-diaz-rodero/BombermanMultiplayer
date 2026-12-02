@@ -421,7 +421,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
   gridSize: 1
-  moveDuration: 0.143
+  moveDuration: 0.3
   obstacleLayer:
     serializedVersion: 2
     m_Bits: 4294967295
