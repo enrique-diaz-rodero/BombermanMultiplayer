@@ -427,6 +427,7 @@ MonoBehaviour:
     m_Bits: 4294967295
   wallTag: Muro
   blockTag: Block
+  bombPrefab: {fileID: 4416119110542976185, guid: 0bc21febbcb24468beb953eab5f1c571, type: 3}
 --- !u!212 &1779416722
 SpriteRenderer:
   serializedVersion: 2

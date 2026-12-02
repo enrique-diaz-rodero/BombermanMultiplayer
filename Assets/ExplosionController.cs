@@ -1,0 +1,74 @@
+using UnityEngine;
+
+public class ExplosionController : MonoBehaviour
+{
+    [SerializeField] private float duration = 0.5f;
+    [SerializeField] private Vector2 collisionCheckSize = new Vector2(0.75f, 0.75f);
+    [SerializeField] private LayerMask targetLayers = ~0;
+    [SerializeField] private string wallTag = "Muro";
+    [SerializeField] private string blockTag = "Block";
+    [SerializeField] private string playerTag = "Player";
+
+    private bool isBlockedByWall;
+
+    private void Start()
+    {
+        CheckCollisions();
+        if (!isBlockedByWall)
+        {
+            Destroy(gameObject, duration);
+        }
+    }
+
+    private void Update()
+    {
+        if (!isBlockedByWall)
+        {
+            CheckCollisions();
+        }
+    }
+
+    private void OnTriggerEnter2D(Collider2D other)
+    {
+        ProcessHit(other);
+    }
+
+    private void CheckCollisions()
+    {
+        Collider2D[] hits = Physics2D.OverlapBoxAll(transform.position, collisionCheckSize, 0f, targetLayers);
+        foreach (Collider2D hit in hits)
+        {
+            ProcessHit(hit);
+            if (isBlockedByWall)
+            {
+                return;
+            }
+        }
+    }
+
+    private void ProcessHit(Collider2D hit)
+    {
+        if (hit == null || hit.gameObject == gameObject)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(wallTag) && hit.CompareTag(wallTag))
+        {
+            isBlockedByWall = true;
+            Destroy(gameObject);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(blockTag) && hit.CompareTag(blockTag))
+        {
+            Destroy(hit.gameObject);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(playerTag) && hit.CompareTag(playerTag))
+        {
+            Destroy(hit.gameObject);
+        }
+    }
+}

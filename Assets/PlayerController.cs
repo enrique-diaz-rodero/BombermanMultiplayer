@@ -9,6 +9,11 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private LayerMask obstacleLayer = ~0;
     [SerializeField] private string wallTag = "Muro";
     [SerializeField] private string blockTag = "Block";
+    [SerializeField] private GameObject bombPrefab;
+    [SerializeField] private int maxBombs = 1;
+
+    private int activeBombs;
+    private GameObject currentIgnoredBomb;
 
     private Vector2Int gridPosition;
     private Vector3 targetWorldPosition;
@@ -24,6 +29,8 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        HandleBombInput();
+
         if (isMoving)
         {
             if (moveDuration <= 0f)
@@ -48,6 +55,8 @@ public class PlayerController : MonoBehaviour
             }
         }
 
+        UpdateIgnoredBombState();
+
         Vector2Int direction = GetInputDirection();
         if (direction == Vector2Int.zero)
         {
@@ -64,6 +73,75 @@ public class PlayerController : MonoBehaviour
             isMoving = true;
         }
     }
+
+    private void HandleBombInput()
+    {
+        if (!Input.GetKeyDown(KeyCode.Space))
+        {
+            return;
+        }
+
+        if (activeBombs >= maxBombs || bombPrefab == null)
+        {
+            return;
+        }
+
+        Vector2Int currentCell = WorldToGrid(transform.position);
+        Vector3 bombPosition = GridToWorld(currentCell);
+        if (HasBombAtCell(bombPosition))
+        {
+            return;
+        }
+
+        GameObject bombInstance = Instantiate(bombPrefab, bombPosition, Quaternion.identity);
+        activeBombs++;
+        currentIgnoredBomb = bombInstance;
+
+        BombController bombController = bombInstance.GetComponent<BombController>();
+        if (bombController != null)
+        {
+            bombController.SetOwner(this);
+        }
+
+        Physics2D.SyncTransforms();
+    }
+
+    public void OnBombExploded()
+    {
+        activeBombs = Mathf.Max(0, activeBombs - 1);
+    }
+
+
+    private void UpdateIgnoredBombState()
+    {
+        if (currentIgnoredBomb == null)
+        {
+            return;
+        }
+
+        Vector2Int bombCell = WorldToGrid(currentIgnoredBomb.transform.position);
+        if (!isMoving && gridPosition != bombCell)
+        {
+            currentIgnoredBomb = null;
+        }
+    }
+
+
+    private bool HasBombAtCell(Vector3 cellWorldPosition)
+    {
+        Vector2 checkSize = Vector2.one * (gridSize * 0.5f);
+        Collider2D[] hits = Physics2D.OverlapBoxAll(cellWorldPosition, checkSize, 0f);
+        foreach (Collider2D hit in hits)
+        {
+            if (hit.GetComponent<BombController>() != null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
 
     private Vector2Int GetInputDirection()
     {
@@ -97,7 +175,22 @@ public class PlayerController : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
-            if (hit.gameObject != gameObject && !hit.isTrigger && IsObstacleTag(hit))
+            if (hit.gameObject == gameObject)
+            {
+                continue;
+            }
+
+            if (hit.GetComponent<BombController>() != null)
+            {
+                if (hit.gameObject == currentIgnoredBomb)
+                {
+                    continue;
+                }
+
+                return false;
+            }
+
+            if (!hit.isTrigger && IsObstacleTag(hit))
             {
                 return false;
             }
