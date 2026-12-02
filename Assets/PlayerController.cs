@@ -2,10 +2,13 @@ using UnityEngine;
 
 public class PlayerController : MonoBehaviour
 {
+    private const float CellCenterOffset = 0.5f;
+
     [SerializeField] private float gridSize = 1f;
-    [SerializeField] private float moveDuration = 0.1f;
+    [SerializeField] private float moveDuration = 0.143f;
     [SerializeField] private LayerMask obstacleLayer = ~0;
     [SerializeField] private string wallTag = "Muro";
+    [SerializeField] private string blockTag = "Block";
 
     private Vector2Int gridPosition;
     private Vector3 targetWorldPosition;
@@ -94,7 +97,7 @@ public class PlayerController : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
-            if (hit.gameObject != gameObject && !hit.isTrigger && hit.CompareTag(wallTag))
+            if (hit.gameObject != gameObject && !hit.isTrigger && IsObstacleTag(hit))
             {
                 return false;
             }
@@ -103,15 +106,22 @@ public class PlayerController : MonoBehaviour
         return true;
     }
 
+    private bool IsObstacleTag(Collider2D hit)
+    {
+        bool isWall = !string.IsNullOrEmpty(wallTag) && hit.CompareTag(wallTag);
+        bool isBlock = !string.IsNullOrEmpty(blockTag) && hit.CompareTag(blockTag);
+        return isWall || isBlock;
+    }
+
     private Vector2Int WorldToGrid(Vector3 worldPosition)
     {
-        int x = Mathf.RoundToInt(worldPosition.x / gridSize);
-        int y = Mathf.RoundToInt(worldPosition.y / gridSize);
+        int x = Mathf.FloorToInt(worldPosition.x / gridSize);
+        int y = Mathf.FloorToInt(worldPosition.y / gridSize);
         return new Vector2Int(x, y);
     }
 
     private Vector3 GridToWorld(Vector2Int cell)
     {
-        return new Vector3(cell.x * gridSize, cell.y * gridSize, transform.position.z);
+        return new Vector3((cell.x + CellCenterOffset) * gridSize, (cell.y + CellCenterOffset) * gridSize, transform.position.z);
     }
 }
