@@ -1,3 +1,4 @@
+using Photon.Pun;
 using UnityEngine;
 
 public class ExplosionController : MonoBehaviour
@@ -68,7 +69,25 @@ public class ExplosionController : MonoBehaviour
 
         if (!string.IsNullOrEmpty(playerTag) && hit.CompareTag(playerTag))
         {
-            Destroy(hit.gameObject);
+            PlayerController player = hit.GetComponent<PlayerController>();
+            if (player != null)
+            {
+                player.Die();
+                return;
+            }
+
+            PhotonView targetPhotonView = hit.GetComponent<PhotonView>();
+            if (targetPhotonView != null && PhotonNetwork.InRoom)
+            {
+                if (targetPhotonView.IsMine)
+                {
+                    PhotonNetwork.Destroy(hit.gameObject);
+                }
+            }
+            else
+            {
+                Destroy(hit.gameObject);
+            }
         }
     }
 }

@@ -40,6 +40,8 @@ MonoBehaviour:
   - DestroySpaceship
   - Fire
   - RespawnSpaceship
+  - RpcExplode
+  - RpcGenerateMap
   DisableAutoOpenWizard: 1
   ShowSettings: 0
   DevRegionSetOnce: 0

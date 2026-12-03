@@ -1,6 +1,8 @@
+using Photon.Pun;
 using UnityEngine;
 
-public class BombController : MonoBehaviour
+[RequireComponent(typeof(PhotonView))]
+public class BombController : MonoBehaviourPun
 {
     [SerializeField] private float fuseDuration = 3f;
     [SerializeField] private int explosionRange = 2;
@@ -28,6 +30,11 @@ public class BombController : MonoBehaviour
             return;
         }
 
+        if (PhotonNetwork.InRoom && !photonView.IsMine)
+        {
+            return;
+        }
+
         fuseTimer -= Time.deltaTime;
         if (fuseTimer <= 0f)
         {
@@ -48,17 +55,47 @@ public class BombController : MonoBehaviour
             return;
         }
 
-        hasExploded = true;
-
-        if (explosionPrefab == null)
+        if (PhotonNetwork.InRoom)
         {
-            Debug.LogWarning("BombController: explosionPrefab is not assigned.");
+            if (!photonView.IsMine)
+            {
+                return;
+            }
+
+            photonView.RPC(nameof(RpcExplode), RpcTarget.All, transform.position);
             NotifyOwner();
-            Destroy(gameObject);
+            PhotonNetwork.Destroy(gameObject);
             return;
         }
 
-        SpawnExplosion(transform.position);
+        hasExploded = true;
+        SpawnExplosionPattern(transform.position);
+        NotifyOwner();
+        Destroy(gameObject);
+    }
+
+    [PunRPC]
+    private void RpcExplode(Vector3 explosionOrigin)
+    {
+        if (hasExploded)
+        {
+            return;
+        }
+
+        hasExploded = true;
+        SpawnExplosionPattern(explosionOrigin);
+        NotifyOwner();
+    }
+
+    private void SpawnExplosionPattern(Vector3 explosionOrigin)
+    {
+        if (explosionPrefab == null)
+        {
+            Debug.LogWarning("BombController: explosionPrefab is not assigned.");
+            return;
+        }
+
+        SpawnExplosion(explosionOrigin);
 
         Vector2[] directions =
         {
@@ -74,7 +111,7 @@ public class BombController : MonoBehaviour
         {
             for (int step = 1; step <= explosionRange; step++)
             {
-                Vector3 targetPosition = transform.position + (Vector3)(direction * (step * gridSize));
+                Vector3 targetPosition = explosionOrigin + (Vector3)(direction * (step * gridSize));
                 Collider2D[] hits = Physics2D.OverlapBoxAll(targetPosition, checkSize, 0f, obstacleLayer);
 
                 bool hitWall = false;
@@ -107,9 +144,6 @@ public class BombController : MonoBehaviour
                 }
             }
         }
-
-        NotifyOwner();
-        Destroy(gameObject);
     }
 
     private void SpawnExplosion(Vector3 position)
