@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Photon.Pun;
 using UnityEngine;
 
 /// <summary>
@@ -6,7 +7,8 @@ using UnityEngine;
 /// with indestructible outer borders, even-coordinate interior pillars, 75% destructible blocks,
 /// and guaranteed empty corner spawn zones.
 /// </summary>
-public class MapGenerator : MonoBehaviour
+[RequireComponent(typeof(PhotonView))]
+public class MapGenerator : MonoBehaviourPun
 {
     private const string WallTag = "Muro";
     private const string BlockTag = "Block";
@@ -23,9 +25,52 @@ public class MapGenerator : MonoBehaviour
     [SerializeField] private GameObject indestructibleWallPrefab;
     [SerializeField] private GameObject destructibleBlockPrefab;
 
+    private void Awake()
+    {
+        if (PhotonNetwork.InRoom)
+        {
+            playerCount = Mathf.Clamp(PhotonNetwork.CurrentRoom.PlayerCount, 2, 4);
+        }
+    }
+
     private void Start()
     {
+        if (PhotonNetwork.InRoom)
+        {
+            if (PhotonNetwork.IsMasterClient)
+            {
+                int seed = Random.Range(int.MinValue, int.MaxValue);
+                photonView.RPC(nameof(RpcGenerateMap), RpcTarget.AllBuffered, seed, playerCount);
+            }
+        }
+        else
+        {
+            GenerateMap();
+        }
+    }
+
+    [PunRPC]
+    private void RpcGenerateMap(int seed, int syncedPlayerCount)
+    {
+        playerCount = syncedPlayerCount;
+        Random.InitState(seed);
         GenerateMap();
+    }
+
+    public Vector3 GetSpawnPosition(int playerIndex)
+    {
+        int max = GetBoardSize() - 1;
+        Vector2Int[] spawnCells =
+        {
+            new Vector2Int(1, 1),
+            new Vector2Int(max - 1, max - 1),
+            new Vector2Int(1, max - 1),
+            new Vector2Int(max - 1, 1)
+        };
+
+        int clampedIndex = Mathf.Abs(playerIndex) % spawnCells.Length;
+        Vector2Int cell = spawnCells[clampedIndex];
+        return GetCellCenterPosition(cell.x, cell.y);
     }
 
     /// <summary>

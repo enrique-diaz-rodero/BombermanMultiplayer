@@ -1,6 +1,8 @@
+using Photon.Pun;
 using UnityEngine;
 
-public class PlayerController : MonoBehaviour
+[RequireComponent(typeof(PhotonView))]
+public class PlayerController : MonoBehaviourPun
 {
     private const float CellCenterOffset = 0.5f;
 
@@ -10,6 +12,7 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private string wallTag = "Muro";
     [SerializeField] private string blockTag = "Block";
     [SerializeField] private GameObject bombPrefab;
+    [SerializeField] private string bombPrefabName = "BombPrefab";
     [SerializeField] private int maxBombs = 1;
 
     private int activeBombs;
@@ -18,9 +21,15 @@ public class PlayerController : MonoBehaviour
     private Vector2Int gridPosition;
     private Vector3 targetWorldPosition;
     private bool isMoving;
+    private bool isDead;
 
     private void Start()
     {
+        if (PhotonNetwork.InRoom && !photonView.IsMine)
+        {
+            return;
+        }
+
         gridPosition = WorldToGrid(transform.position);
         targetWorldPosition = GridToWorld(gridPosition);
         transform.position = targetWorldPosition;
@@ -29,48 +38,51 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
-        HandleBombInput();
-
-        if (isMoving)
+        if (photonView.IsMine)
         {
-            if (moveDuration <= 0f)
-            {
-                transform.position = targetWorldPosition;
-                isMoving = false;
-            }
-            else
-            {
-                float moveSpeed = gridSize / moveDuration;
-                transform.position = Vector3.MoveTowards(transform.position, targetWorldPosition, moveSpeed * Time.deltaTime);
+            HandleBombInput();
 
-                if ((transform.position - targetWorldPosition).sqrMagnitude <= 0.000001f)
+            if (isMoving)
+            {
+                if (moveDuration <= 0f)
                 {
                     transform.position = targetWorldPosition;
                     isMoving = false;
                 }
                 else
                 {
-                    return;
+                    float moveSpeed = gridSize / moveDuration;
+                    transform.position = Vector3.MoveTowards(transform.position, targetWorldPosition, moveSpeed * Time.deltaTime);
+
+                    if ((transform.position - targetWorldPosition).sqrMagnitude <= 0.000001f)
+                    {
+                        transform.position = targetWorldPosition;
+                        isMoving = false;
+                    }
+                    else
+                    {
+                        return;
+                    }
                 }
             }
-        }
 
-        UpdateIgnoredBombState();
+            UpdateIgnoredBombState();
 
-        Vector2Int direction = GetInputDirection();
-        if (direction == Vector2Int.zero)
-        {
-            return;
-        }
+            Vector2Int direction = GetInputDirection();
+            if (direction == Vector2Int.zero)
+            {
+                return;
+            }
 
-        Vector2Int nextCell = gridPosition + direction;
-        Vector3 nextWorldPosition = GridToWorld(nextCell);
+            Vector2Int nextCell = gridPosition + direction;
+            Vector3 nextWorldPosition = GridToWorld(nextCell);
 
-        if (CanMoveTo(nextWorldPosition))
-        {
-            gridPosition = nextCell;
-            targetWorldPosition = nextWorldPosition;
-            isMoving = true;
+            if (CanMoveTo(nextWorldPosition))
+            {
+                gridPosition = nextCell;
+                targetWorldPosition = nextWorldPosition;
+                isMoving = true;
+            }
         }
     }
 
@@ -81,7 +93,7 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        if (activeBombs >= maxBombs || bombPrefab == null)
+        if (activeBombs >= maxBombs)
         {
             return;
         }
@@ -93,7 +105,31 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        GameObject bombInstance = Instantiate(bombPrefab, bombPosition, Quaternion.identity);
+        GameObject bombInstance;
+        if (PhotonNetwork.InRoom)
+        {
+            string resourceName = !string.IsNullOrEmpty(bombPrefabName)
+                ? bombPrefabName
+                : (bombPrefab != null ? bombPrefab.name : string.Empty);
+
+            if (string.IsNullOrEmpty(resourceName))
+            {
+                Debug.LogWarning("PlayerController: bombPrefabName is not configured for PhotonNetwork.Instantiate.");
+                return;
+            }
+
+            bombInstance = PhotonNetwork.Instantiate(resourceName, bombPosition, Quaternion.identity);
+        }
+        else
+        {
+            if (bombPrefab == null)
+            {
+                return;
+            }
+
+            bombInstance = Instantiate(bombPrefab, bombPosition, Quaternion.identity);
+        }
+
         activeBombs++;
         currentIgnoredBomb = bombInstance;
 
@@ -110,6 +146,29 @@ public class PlayerController : MonoBehaviour
     {
         activeBombs = Mathf.Max(0, activeBombs - 1);
     }
+
+    public void Die()
+    {
+        if (isDead)
+        {
+            return;
+        }
+
+        if (PhotonNetwork.InRoom)
+        {
+            if (photonView.IsMine)
+            {
+                isDead = true;
+                PhotonNetwork.Destroy(gameObject);
+            }
+        }
+        else
+        {
+            isDead = true;
+            Destroy(gameObject);
+        }
+    }
+
 
 
     private void UpdateIgnoredBombState()
