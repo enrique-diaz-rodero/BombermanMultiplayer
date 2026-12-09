@@ -11,7 +11,6 @@ public class LobbyUI : MonoBehaviourPunCallbacks
 {
     [Header("Nickname")]
     [SerializeField] private TMP_InputField nicknameInputField;
-    [SerializeField] private Button saveNicknameButton;
 
     [Header("Botones del Lobby")]
     [SerializeField] private Button createRoomButton;
@@ -23,22 +22,11 @@ public class LobbyUI : MonoBehaviourPunCallbacks
 
     [Header("Configuración de Sala")]
     [SerializeField] private byte maxPlayers = 4;
-    [SerializeField] private string gameSceneName = "SampleScene";
 
     private bool suppressNextLeftRoomStatus;
 
     private void Awake()
     {
-        if (nicknameInputField != null)
-        {
-            nicknameInputField.onValueChanged.AddListener(OnNicknameChanged);
-        }
-
-        if (saveNicknameButton != null)
-        {
-            saveNicknameButton.onClick.AddListener(SaveNickname);
-        }
-
         if (createRoomButton != null)
         {
             createRoomButton.onClick.AddListener(CreateRoom);
@@ -71,16 +59,6 @@ public class LobbyUI : MonoBehaviourPunCallbacks
 
     private void OnDestroy()
     {
-        if (nicknameInputField != null)
-        {
-            nicknameInputField.onValueChanged.RemoveListener(OnNicknameChanged);
-        }
-
-        if (saveNicknameButton != null)
-        {
-            saveNicknameButton.onClick.RemoveListener(SaveNickname);
-        }
-
         if (createRoomButton != null)
         {
             createRoomButton.onClick.RemoveListener(CreateRoom);
@@ -97,39 +75,20 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         }
     }
 
-    private void OnNicknameChanged(string newNickname)
+    private void SaveNicknameFromInput()
     {
-        if (PhotonNetwork.InRoom)
+        string texto = nicknameInputField != null ? nicknameInputField.text.Trim() : string.Empty;
+        if (string.IsNullOrEmpty(texto))
         {
-            return;
+            texto = "Jugador";
         }
 
-        bool hasText = !string.IsNullOrWhiteSpace(newNickname);
-        SetLobbyButtonsInteractable(hasText);
-    }
-
-    public void SaveNickname()
-    {
-        string enteredName = nicknameInputField != null ? nicknameInputField.text.Trim() : string.Empty;
-        if (string.IsNullOrEmpty(enteredName))
-        {
-            RefreshUI(false);
-            UpdateStatus("Escribe un nombre válido antes de guardar.");
-            return;
-        }
-
-        PhotonNetwork.NickName = enteredName;
-        RefreshUI(false);
-        UpdateStatus($"Nombre guardado: {PhotonNetwork.NickName}");
+        PhotonNetwork.NickName = texto;
     }
 
     public void CreateRoom()
     {
-        if (!TryEnsureValidNickname())
-        {
-            UpdateStatus("Debes escribir un nombre antes de crear una sala.");
-            return;
-        }
+        SaveNicknameFromInput();
 
         if (!PhotonNetwork.IsConnectedAndReady)
         {
@@ -156,11 +115,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
 
     public void JoinRandomRoom()
     {
-        if (!TryEnsureValidNickname())
-        {
-            UpdateStatus("Debes escribir un nombre antes de unirte a una sala.");
-            return;
-        }
+        SaveNicknameFromInput();
 
         if (!PhotonNetwork.IsConnectedAndReady)
         {
@@ -173,9 +128,10 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         PhotonNetwork.JoinRandomRoom();
     }
 
+
     public void StartGame()
     {
-        if (!PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null || PhotonNetwork.CurrentRoom.PlayerCount <= 1)
+        if (!PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null || PhotonNetwork.CurrentRoom.PlayerCount < 2)
         {
             return;
         }
@@ -193,7 +149,11 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         PhotonNetwork.CurrentRoom.SetCustomProperties(props);
 
         UpdateStatus("Iniciando partida...");
-        PhotonNetwork.LoadLevel(gameSceneName);
+        GameManager gameManager = FindFirstObjectByType<GameManager>();
+        if (gameManager != null && gameManager.photonView != null)
+        {
+            gameManager.photonView.RPC("RPC_StartOfficialMatch", RpcTarget.All);
+        }
     }
 
     public override void OnConnectedToMaster()
@@ -211,23 +171,17 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         suppressNextLeftRoomStatus = false;
         GameManager.isGameStarted = false;
 
-        if (PhotonNetwork.IsMasterClient)
+        if (PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom != null)
         {
-            if (PhotonNetwork.CurrentRoom != null)
+            ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
             {
-                ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
-                {
-                    { GameManager.GameStartedPropertyKey, false }
-                };
-                PhotonNetwork.CurrentRoom.SetCustomProperties(props);
-            }
-
-            UpdateStatus("Entrando a calentamiento...");
-            PhotonNetwork.LoadLevel(gameSceneName);
-            return;
+                { GameManager.GameStartedPropertyKey, false }
+            };
+            PhotonNetwork.CurrentRoom.SetCustomProperties(props);
         }
 
-        RefreshUI();
+        UpdateStatus("Entrando a calentamiento...");
+        PhotonNetwork.LoadLevel("SampleScene");
     }
 
     public override void OnLeftRoom()
@@ -239,6 +193,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
         RefreshUI();
+        UpdateStartGameButtonState();
     }
 
     public override void OnPlayerLeftRoom(Player otherPlayer)
@@ -247,11 +202,14 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         {
             suppressNextLeftRoomStatus = false;
             RefreshUI(false);
+            UpdateStartGameButtonState();
             return;
         }
 
         RefreshUI();
+        UpdateStartGameButtonState();
     }
+
 
     public override void OnMasterClientSwitched(Player newMasterClient)
     {
@@ -286,17 +244,11 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     private void RefreshUI(bool updateStatusMessage = true)
     {
         bool inRoom = PhotonNetwork.InRoom;
-        bool hasNickname = HasValidNickname();
-        bool canUseLobbyButtons = !inRoom && hasNickname;
+        bool canUseLobbyButtons = !inRoom && PhotonNetwork.IsConnectedAndReady;
 
         if (nicknameInputField != null)
         {
             nicknameInputField.gameObject.SetActive(!inRoom);
-        }
-
-        if (saveNicknameButton != null)
-        {
-            saveNicknameButton.gameObject.SetActive(!inRoom);
         }
 
         if (createRoomButton != null)
@@ -311,13 +263,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             joinRoomButton.interactable = canUseLobbyButtons;
         }
 
-        if (startGameButton != null)
-        {
-            bool isMasterInRoom = inRoom && PhotonNetwork.IsMasterClient;
-            bool hasEnoughPlayers = PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount > 1;
-            startGameButton.gameObject.SetActive(isMasterInRoom);
-            startGameButton.interactable = isMasterInRoom && hasEnoughPlayers;
-        }
+        UpdateStartGameButtonState();
 
         if (!updateStatusMessage)
         {
@@ -329,15 +275,13 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             string roomName = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.Name : string.Empty;
             int playerCount = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.PlayerCount : 0;
             string roleText = PhotonNetwork.IsMasterClient
-                ? (playerCount > 1 ? "Anfitrión (MasterClient)" : "Anfitrión - Esperando más jugadores...")
+                ? (playerCount >= 2 ? "Anfitrión (MasterClient)" : "Anfitrión - Esperando más jugadores...")
                 : "Esperando al anfitrión...";
             UpdateStatus($"En sala: {roomName} ({playerCount} jugadores) - {roleText}");
         }
         else if (PhotonNetwork.InLobby)
         {
-            UpdateStatus(hasNickname
-                ? $"En el lobby ({GetCurrentNicknameLabel()}). Crea o únete a una sala."
-                : "Escribe tu nombre para crear o unirte a una sala.");
+            UpdateStatus($"En el lobby ({GetCurrentNicknameLabel()}). Crea o únete a una sala.");
         }
         else if (PhotonNetwork.IsConnectedAndReady)
         {
@@ -349,31 +293,20 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         }
     }
 
-    private bool HasValidNickname()
+    private void UpdateStartGameButtonState()
     {
-        if (nicknameInputField != null)
+        if (startGameButton == null)
         {
-            return !string.IsNullOrWhiteSpace(nicknameInputField.text);
+            return;
         }
 
-        return !string.IsNullOrWhiteSpace(PhotonNetwork.NickName);
-    }
+        bool isMasterInRoom = PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient;
+        bool canStart = isMasterInRoom
+            && PhotonNetwork.CurrentRoom != null
+            && PhotonNetwork.CurrentRoom.PlayerCount >= 2;
 
-    private bool TryEnsureValidNickname()
-    {
-        if (nicknameInputField != null)
-        {
-            string enteredName = nicknameInputField.text.Trim();
-            if (string.IsNullOrEmpty(enteredName))
-            {
-                return false;
-            }
-
-            PhotonNetwork.NickName = enteredName;
-            return true;
-        }
-
-        return !string.IsNullOrWhiteSpace(PhotonNetwork.NickName);
+        startGameButton.gameObject.SetActive(isMasterInRoom);
+        startGameButton.interactable = canStart;
     }
 
     private string GetCurrentNicknameLabel()
@@ -383,8 +316,10 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             return PhotonNetwork.NickName;
         }
 
-        return nicknameInputField != null ? nicknameInputField.text.Trim() : string.Empty;
+        string input = nicknameInputField != null ? nicknameInputField.text.Trim() : string.Empty;
+        return string.IsNullOrEmpty(input) ? "Jugador" : input;
     }
+
 
     private void SetLobbyButtonsInteractable(bool interactable)
     {
