@@ -9,6 +9,14 @@ public class ExplosionController : MonoBehaviour
     [SerializeField] private string wallTag = "Muro";
     [SerializeField] private string blockTag = "Block";
     [SerializeField] private string playerTag = "Player";
+    [SerializeField] private float powerUpDropChance = 0.3f;
+    [SerializeField] private string[] powerUpPrefabNames =
+    {
+        "PowerUpSpeed",
+        "PowerUpBomb",
+        "PowerUpRange",
+        "PowerUpInvert"
+    };
 
     private bool isBlockedByWall;
 
@@ -63,7 +71,10 @@ public class ExplosionController : MonoBehaviour
 
         if (!string.IsNullOrEmpty(blockTag) && hit.CompareTag(blockTag))
         {
+            Vector3 blockPosition = hit.transform.position;
+            hit.enabled = false;
             Destroy(hit.gameObject);
+            TrySpawnPowerUp(blockPosition);
             return;
         }
 
@@ -87,6 +98,40 @@ public class ExplosionController : MonoBehaviour
             else
             {
                 Destroy(hit.gameObject);
+            }
+        }
+    }
+
+    private void TrySpawnPowerUp(Vector3 spawnPosition)
+    {
+        if (powerUpPrefabNames == null || powerUpPrefabNames.Length == 0)
+        {
+            return;
+        }
+
+        if (PhotonNetwork.InRoom)
+        {
+            if (!PhotonNetwork.IsMasterClient)
+            {
+                return;
+            }
+
+            if (Random.value < powerUpDropChance)
+            {
+                string prefabName = powerUpPrefabNames[Random.Range(0, powerUpPrefabNames.Length)];
+                PhotonNetwork.Instantiate(prefabName, spawnPosition, Quaternion.identity);
+            }
+        }
+        else
+        {
+            if (Random.value < powerUpDropChance)
+            {
+                string prefabName = powerUpPrefabNames[Random.Range(0, powerUpPrefabNames.Length)];
+                GameObject prefab = Resources.Load<GameObject>(prefabName);
+                if (prefab != null)
+                {
+                    Instantiate(prefab, spawnPosition, Quaternion.identity);
+                }
             }
         }
     }

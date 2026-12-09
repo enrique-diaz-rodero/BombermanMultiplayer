@@ -1,3 +1,4 @@
+using System.Collections;
 using Photon.Pun;
 using UnityEngine;
 
@@ -5,6 +6,10 @@ using UnityEngine;
 public class PlayerController : MonoBehaviourPun
 {
     private const float CellCenterOffset = 0.5f;
+
+    public float baseMoveDuration = 0.143f;
+    public int currentMaxBombs = 1;
+    public int currentExplosionRange = 2;
 
     [SerializeField] private float gridSize = 1f;
     [SerializeField] private float moveDuration = 0.143f;
@@ -17,6 +22,8 @@ public class PlayerController : MonoBehaviourPun
 
     private int activeBombs;
     private GameObject currentIgnoredBomb;
+    private bool isInverted = false;
+    private Coroutine invertCoroutine;
 
     private Vector2Int gridPosition;
     private Vector3 targetWorldPosition;
@@ -25,6 +32,9 @@ public class PlayerController : MonoBehaviourPun
 
     private void Start()
     {
+        moveDuration = baseMoveDuration;
+        currentMaxBombs = Mathf.Max(1, maxBombs);
+
         if (PhotonNetwork.InRoom && !photonView.IsMine)
         {
             return;
@@ -97,7 +107,7 @@ public class PlayerController : MonoBehaviourPun
             return;
         }
 
-        if (activeBombs >= maxBombs)
+        if (activeBombs >= currentMaxBombs)
         {
             return;
         }
@@ -141,6 +151,7 @@ public class PlayerController : MonoBehaviourPun
         if (bombController != null)
         {
             bombController.SetOwner(this);
+            bombController.Initialize(currentExplosionRange);
         }
 
         Physics2D.SyncTransforms();
@@ -149,6 +160,43 @@ public class PlayerController : MonoBehaviourPun
     public void OnBombExploded()
     {
         activeBombs = Mathf.Max(0, activeBombs - 1);
+    }
+
+    public void ApplyPowerUp(PowerUpType type)
+    {
+        if (PhotonNetwork.InRoom && !photonView.IsMine)
+        {
+            return;
+        }
+
+        switch (type)
+        {
+            case PowerUpType.Speed:
+                moveDuration = Mathf.Max(0.03f, moveDuration * 0.5f);
+                break;
+            case PowerUpType.BombCapacity:
+                currentMaxBombs++;
+                break;
+            case PowerUpType.ExplosionRange:
+                currentExplosionRange++;
+                break;
+            case PowerUpType.InvertControls:
+                if (invertCoroutine != null)
+                {
+                    StopCoroutine(invertCoroutine);
+                }
+
+                invertCoroutine = StartCoroutine(InvertControlsRoutine());
+                break;
+        }
+    }
+
+    private IEnumerator InvertControlsRoutine()
+    {
+        isInverted = true;
+        yield return new WaitForSeconds(5f);
+        isInverted = false;
+        invertCoroutine = null;
     }
 
     public void Die()
@@ -208,27 +256,31 @@ public class PlayerController : MonoBehaviourPun
 
     private Vector2Int GetInputDirection()
     {
+        Vector2Int direction = Vector2Int.zero;
+
         if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow))
         {
-            return Vector2Int.up;
+            direction = Vector2Int.up;
         }
-
-        if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
+        else if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
         {
-            return Vector2Int.down;
+            direction = Vector2Int.down;
         }
-
-        if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow))
+        else if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow))
         {
-            return Vector2Int.left;
+            direction = Vector2Int.left;
         }
-
-        if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow))
+        else if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow))
         {
-            return Vector2Int.right;
+            direction = Vector2Int.right;
         }
 
-        return Vector2Int.zero;
+        if (isInverted)
+        {
+            direction = -direction;
+        }
+
+        return direction;
     }
 
     private bool CanMoveTo(Vector3 targetPosition)
