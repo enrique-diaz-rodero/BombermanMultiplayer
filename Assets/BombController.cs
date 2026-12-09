@@ -79,6 +79,7 @@ public class BombController : MonoBehaviourPun
             }
 
             photonView.RPC(nameof(RpcExplode), RpcTarget.All, transform.position, range);
+            hasExploded = true;
             NotifyOwner();
             PhotonNetwork.Destroy(gameObject);
             return;

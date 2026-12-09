@@ -58,6 +58,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     private void Start()
     {
         Time.timeScale = 1f;
+        GameManager.isGameStarted = false;
         SetLobbyButtonsInteractable(false);
 
         if (nicknameInputField != null && !string.IsNullOrWhiteSpace(PhotonNetwork.NickName))
@@ -142,7 +143,11 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         {
             MaxPlayers = maxPlayers,
             IsVisible = true,
-            IsOpen = true
+            IsOpen = true,
+            CustomRoomProperties = new ExitGames.Client.Photon.Hashtable
+            {
+                { GameManager.GameStartedPropertyKey, false }
+            }
         };
 
         UpdateStatus($"Creando sala {roomName}...");
@@ -180,6 +185,13 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             startGameButton.interactable = false;
         }
 
+        GameManager.isGameStarted = true;
+        ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
+        {
+            { GameManager.GameStartedPropertyKey, true }
+        };
+        PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+
         UpdateStatus("Iniciando partida...");
         PhotonNetwork.LoadLevel(gameSceneName);
     }
@@ -197,6 +209,24 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     public override void OnJoinedRoom()
     {
         suppressNextLeftRoomStatus = false;
+        GameManager.isGameStarted = false;
+
+        if (PhotonNetwork.IsMasterClient)
+        {
+            if (PhotonNetwork.CurrentRoom != null)
+            {
+                ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
+                {
+                    { GameManager.GameStartedPropertyKey, false }
+                };
+                PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+            }
+
+            UpdateStatus("Entrando a calentamiento...");
+            PhotonNetwork.LoadLevel(gameSceneName);
+            return;
+        }
+
         RefreshUI();
     }
 

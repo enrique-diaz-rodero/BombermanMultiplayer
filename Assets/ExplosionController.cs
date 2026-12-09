@@ -9,6 +9,8 @@ public class ExplosionController : MonoBehaviour
     [SerializeField] private string wallTag = "Muro";
     [SerializeField] private string blockTag = "Block";
     [SerializeField] private string playerTag = "Player";
+    [SerializeField] private string bombTag = "Bomb";
+
     [SerializeField] private float powerUpDropChance = 0.3f;
     [SerializeField] private string[] powerUpPrefabNames =
     {
@@ -75,6 +77,17 @@ public class ExplosionController : MonoBehaviour
             hit.enabled = false;
             Destroy(hit.gameObject);
             TrySpawnPowerUp(blockPosition);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(bombTag) && hit.CompareTag(bombTag))
+        {
+            BombController bomb = hit.GetComponent<BombController>();
+            if (bomb != null)
+            {
+                bomb.Explode();
+            }
+
             return;
         }
 

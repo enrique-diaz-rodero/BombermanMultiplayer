@@ -2,33 +2,67 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Photon.Pun;
+using Photon.Realtime;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
 /// Tracks players tagged with "Player", updates the HUD counter when players are destroyed,
 /// and displays the winner message when only one player remains alive.
 /// </summary>
-public class GameManager : MonoBehaviour
+public class GameManager : MonoBehaviourPunCallbacks
 {
+
+    private void Awake()
+    {
+        SyncGameStartedFromRoom();
+
+        if (startGameButton != null)
+        {
+            startGameButton.onClick.AddListener(StartOfficialMatch);
+        }
+
+        RefreshStartGameButton();
+    }
+
+    private void OnDestroy()
+    {
+        if (startGameButton != null)
+        {
+            startGameButton.onClick.RemoveListener(StartOfficialMatch);
+        }
+    }
+
+    public const string GameStartedPropertyKey = "isGameStarted";
+    public static bool isGameStarted = false;
+
     [SerializeField] private TMP_Text playersAliveText;
+    [SerializeField] private Button startGameButton;
     [SerializeField] private string playerTag = "Player";
     [SerializeField] private string playerPrefabName = "PlayerPrefab";
     [SerializeField] private MapGenerator mapGenerator;
+    [SerializeField] private float warmupReloadDelay = 3f;
     [SerializeField] private float returnToLobbyDelay = 5f;
     [SerializeField] private string lobbySceneName = "LobbyScene";
 
     private readonly List<GameObject> alivePlayers = new List<GameObject>();
+    private readonly HashSet<GameObject> knownPlayers = new HashSet<GameObject>();
     private int lastDisplayedCount = -1;
+    private bool lastDisplayedGameStarted;
     private bool matchHasStarted;
     private bool matchHasEnded;
+    private bool hadAlivePlayers;
 
     private void Start()
     {
         Time.timeScale = 1f;
+        SyncGameStartedFromRoom();
         SpawnLocalPlayer();
         InitializePlayers();
         UpdateMatchStartState();
+        RefreshStartGameButton();
         UpdateStatusText();
     }
 
@@ -85,6 +119,7 @@ public class GameManager : MonoBehaviour
     private void InitializePlayers()
     {
         alivePlayers.Clear();
+        knownPlayers.Clear();
         GameObject[] foundPlayers = GameObject.FindGameObjectsWithTag(playerTag);
 
         foreach (GameObject player in foundPlayers)
@@ -92,6 +127,8 @@ public class GameManager : MonoBehaviour
             if (player != null)
             {
                 alivePlayers.Add(player);
+                knownPlayers.Add(player);
+                hadAlivePlayers = true;
             }
         }
     }
@@ -100,14 +137,20 @@ public class GameManager : MonoBehaviour
     {
         bool changed = false;
 
-        if (!matchHasStarted)
+        int expectedPlayers = PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null
+            ? PhotonNetwork.CurrentRoom.PlayerCount
+            : 1;
+
+        if (!matchHasEnded && (!matchHasStarted || alivePlayers.Count < expectedPlayers))
         {
             GameObject[] foundPlayers = GameObject.FindGameObjectsWithTag(playerTag);
             foreach (GameObject player in foundPlayers)
             {
-                if (player != null && !alivePlayers.Contains(player))
+                if (player != null && !knownPlayers.Contains(player))
                 {
+                    knownPlayers.Add(player);
                     alivePlayers.Add(player);
+                    hadAlivePlayers = true;
                     changed = true;
                 }
             }
@@ -153,18 +196,39 @@ public class GameManager : MonoBehaviour
         }
 
         int aliveCount = alivePlayers.Count;
-        bool shouldEndMatch = matchHasStarted && aliveCount <= 1;
+        int expectedPlayers = PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null
+            ? PhotonNetwork.CurrentRoom.PlayerCount
+            : 1;
 
-        if (!shouldEndMatch && aliveCount == lastDisplayedCount)
+        bool shouldEndRound = (matchHasStarted && aliveCount <= 1) ||
+                              (!isGameStarted && expectedPlayers <= 1 && hadAlivePlayers && aliveCount == 0);
+
+        if (!shouldEndRound && aliveCount == lastDisplayedCount && isGameStarted == lastDisplayedGameStarted)
         {
             return;
         }
 
         lastDisplayedCount = aliveCount;
+        lastDisplayedGameStarted = isGameStarted;
 
-        if (shouldEndMatch)
+        if (shouldEndRound)
         {
             matchHasEnded = true;
+
+            if (!isGameStarted)
+            {
+                if (playersAliveText != null)
+                {
+                    playersAliveText.text = "Calentamiento - Reiniciando mapa...";
+                }
+                else
+                {
+                    Debug.LogWarning("GameManager: playersAliveText is not assigned in the Inspector.");
+                }
+
+                StartCoroutine(ReloadWarmupAfterDelay());
+                return;
+            }
 
             if (playersAliveText != null)
             {
@@ -194,7 +258,9 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        playersAliveText.text = $"Jugadores vivos: {aliveCount}";
+        playersAliveText.text = isGameStarted
+            ? $"Jugadores vivos: {aliveCount}"
+            : $"Calentamiento - Jugadores vivos: {aliveCount}";
     }
 
     private string GetWinnerName()
@@ -218,10 +284,137 @@ public class GameManager : MonoBehaviour
         return alivePlayers[0].name;
     }
 
+    public void StartOfficialMatch()
+    {
+        if (PhotonNetwork.InRoom && !PhotonNetwork.IsMasterClient)
+        {
+            return;
+        }
+
+        StopAllCoroutines();
+        Time.timeScale = 1f;
+        isGameStarted = true;
+        RefreshStartGameButton();
+
+        if (PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null)
+        {
+            ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
+            {
+                { GameStartedPropertyKey, true }
+            };
+            PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+        }
+
+        ReloadCurrentScene();
+    }
+
+    public override void OnPlayerEnteredRoom(Player newPlayer)
+    {
+        if (PhotonNetwork.CurrentRoom == null)
+        {
+            return;
+        }
+
+        if (!isGameStarted && PhotonNetwork.CurrentRoom.PlayerCount == 2)
+        {
+            if (PhotonNetwork.IsMasterClient)
+            {
+                ReloadCurrentScene();
+            }
+
+            return;
+        }
+
+        if (!isGameStarted && !matchHasEnded && PhotonNetwork.CurrentRoom.PlayerCount > 2)
+        {
+            matchHasStarted = false;
+        }
+    }
+
+    public override void OnMasterClientSwitched(Player newMasterClient)
+    {
+        RefreshStartGameButton();
+    }
+
+    public override void OnRoomPropertiesUpdate(ExitGames.Client.Photon.Hashtable propertiesThatChanged)
+    {
+        if (propertiesThatChanged != null &&
+            propertiesThatChanged.TryGetValue(GameStartedPropertyKey, out object startedValue) &&
+            startedValue is bool started)
+        {
+            isGameStarted = started;
+            RefreshStartGameButton();
+            lastDisplayedCount = -1;
+            UpdateStatusText();
+        }
+    }
+
+    private void SyncGameStartedFromRoom()
+    {
+        if (PhotonNetwork.InRoom &&
+            PhotonNetwork.CurrentRoom != null &&
+            PhotonNetwork.CurrentRoom.CustomProperties != null &&
+            PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(GameStartedPropertyKey, out object startedValue) &&
+            startedValue is bool started)
+        {
+            isGameStarted = started;
+        }
+    }
+
+    private void RefreshStartGameButton()
+    {
+        if (startGameButton == null)
+        {
+            return;
+        }
+
+        bool showButton = !isGameStarted && PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient;
+        startGameButton.gameObject.SetActive(showButton);
+        startGameButton.interactable = showButton;
+    }
+
+    private void ReloadCurrentScene()
+    {
+        Time.timeScale = 1f;
+        string currentSceneName = SceneManager.GetActiveScene().name;
+
+        if (PhotonNetwork.InRoom)
+        {
+            if (PhotonNetwork.IsMasterClient)
+            {
+                PhotonNetwork.LoadLevel(currentSceneName);
+            }
+        }
+        else
+        {
+            SceneManager.LoadScene(currentSceneName);
+        }
+    }
+
+    private IEnumerator ReloadWarmupAfterDelay()
+    {
+        yield return new WaitForSecondsRealtime(warmupReloadDelay);
+
+        if (!isGameStarted)
+        {
+            ReloadCurrentScene();
+        }
+    }
+
     private IEnumerator ReturnToLobbyAfterDelay()
     {
         yield return new WaitForSecondsRealtime(returnToLobbyDelay);
         Time.timeScale = 1f;
+        isGameStarted = false;
+
+        if (PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null && PhotonNetwork.IsMasterClient)
+        {
+            ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
+            {
+                { GameStartedPropertyKey, false }
+            };
+            PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+        }
 
         if (!PhotonNetwork.InRoom || PhotonNetwork.IsMasterClient)
         {
