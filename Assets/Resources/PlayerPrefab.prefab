@@ -115,6 +115,7 @@ MonoBehaviour:
   wallTag: Muro
   blockTag: Block
   bombPrefab: {fileID: 4416119110542976185, guid: 0bc21febbcb24468beb953eab5f1c571, type: 3}
+  bombPrefabName: BombPrefab
   maxBombs: 1
 --- !u!61 &8721719488469433020
 BoxCollider2D:
@@ -180,7 +181,8 @@ MonoBehaviour:
   Synchronization: 3
   OwnershipTransfer: 0
   observableSearch: 2
-  ObservedComponents: []
+  ObservedComponents:
+  - {fileID: 2843343048445102317}
   sceneViewId: 0
   InstantiationId: 0
   isRuntimeInstantiated: 0

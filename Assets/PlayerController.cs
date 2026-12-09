@@ -88,6 +88,10 @@ public class PlayerController : MonoBehaviourPun
 
     private void HandleBombInput()
     {
+        if (Time.timeScale == 0f)
+        {
+            return;
+        }
         if (!Input.GetKeyDown(KeyCode.Space))
         {
             return;
