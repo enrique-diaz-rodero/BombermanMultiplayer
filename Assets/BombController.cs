@@ -4,6 +4,8 @@ using UnityEngine;
 [RequireComponent(typeof(PhotonView))]
 public class BombController : MonoBehaviourPun
 {
+    public int range = 2;
+
     [SerializeField] private float fuseDuration = 3f;
     [SerializeField] private int explosionRange = 2;
     [SerializeField] private float gridSize = 1f;
@@ -17,6 +19,14 @@ public class BombController : MonoBehaviourPun
     private bool hasExploded;
     private PlayerController owner;
     private bool hasNotifiedOwner;
+
+    private void Awake()
+    {
+        if (range <= 0)
+        {
+            range = Mathf.Max(1, explosionRange);
+        }
+    }
 
     private void Start()
     {
@@ -42,6 +52,12 @@ public class BombController : MonoBehaviourPun
         }
     }
 
+    public void Initialize(int bombRange)
+    {
+        range = Mathf.Max(1, bombRange);
+        explosionRange = range;
+    }
+
     public void SetOwner(PlayerController playerController)
     {
         owner = playerController;
@@ -62,7 +78,7 @@ public class BombController : MonoBehaviourPun
                 return;
             }
 
-            photonView.RPC(nameof(RpcExplode), RpcTarget.All, transform.position);
+            photonView.RPC(nameof(RpcExplode), RpcTarget.All, transform.position, range);
             NotifyOwner();
             PhotonNetwork.Destroy(gameObject);
             return;
@@ -75,13 +91,15 @@ public class BombController : MonoBehaviourPun
     }
 
     [PunRPC]
-    private void RpcExplode(Vector3 explosionOrigin)
+    private void RpcExplode(Vector3 explosionOrigin, int syncedRange)
     {
         if (hasExploded)
         {
             return;
         }
 
+        range = Mathf.Max(1, syncedRange);
+        explosionRange = range;
         hasExploded = true;
         SpawnExplosionPattern(explosionOrigin);
         NotifyOwner();
@@ -109,7 +127,7 @@ public class BombController : MonoBehaviourPun
 
         foreach (Vector2 direction in directions)
         {
-            for (int step = 1; step <= explosionRange; step++)
+            for (int step = 1; step <= range; step++)
             {
                 Vector3 targetPosition = explosionOrigin + (Vector3)(direction * (step * gridSize));
                 Collider2D[] hits = Physics2D.OverlapBoxAll(targetPosition, checkSize, 0f, obstacleLayer);
