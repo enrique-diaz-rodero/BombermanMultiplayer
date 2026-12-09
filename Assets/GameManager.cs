@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Photon.Pun;
 using TMPro;
@@ -14,10 +15,13 @@ public class GameManager : MonoBehaviour
     [SerializeField] private string playerTag = "Player";
     [SerializeField] private string playerPrefabName = "PlayerPrefab";
     [SerializeField] private MapGenerator mapGenerator;
+    [SerializeField] private float returnToLobbyDelay = 5f;
+    [SerializeField] private string lobbySceneName = "LobbyScene";
 
     private readonly List<GameObject> alivePlayers = new List<GameObject>();
     private int lastDisplayedCount = -1;
     private bool matchHasStarted;
+    private bool matchHasEnded;
 
     private void Start()
     {
@@ -143,6 +147,11 @@ public class GameManager : MonoBehaviour
 
     private void UpdateStatusText()
     {
+        if (matchHasEnded)
+        {
+            return;
+        }
+
         int aliveCount = alivePlayers.Count;
         bool shouldEndMatch = matchHasStarted && aliveCount <= 1;
 
@@ -153,20 +162,70 @@ public class GameManager : MonoBehaviour
 
         lastDisplayedCount = aliveCount;
 
+        if (shouldEndMatch)
+        {
+            matchHasEnded = true;
+
+            if (playersAliveText != null)
+            {
+                if (aliveCount == 1)
+                {
+                    string winnerName = GetWinnerName();
+                    playersAliveText.text = $"¡Ganador: {winnerName}!";
+                }
+                else
+                {
+                    playersAliveText.text = "¡Empate!";
+                }
+            }
+            else
+            {
+                Debug.LogWarning("GameManager: playersAliveText is not assigned in the Inspector.");
+            }
+
+            Time.timeScale = 0f;
+            StartCoroutine(ReturnToLobbyAfterDelay());
+            return;
+        }
+
         if (playersAliveText == null)
         {
             Debug.LogWarning("GameManager: playersAliveText is not assigned in the Inspector.");
             return;
         }
 
-        if (shouldEndMatch)
+        playersAliveText.text = $"Jugadores vivos: {aliveCount}";
+    }
+
+    private string GetWinnerName()
+    {
+        if (alivePlayers.Count != 1 || alivePlayers[0] == null)
         {
-            playersAliveText.text = aliveCount == 1 ? "¡Ganador!" : "¡Empate!";
-            Time.timeScale = 0f;
+            return "Desconocido";
         }
-        else
+
+        PhotonView winnerView = alivePlayers[0].GetComponent<PhotonView>();
+        if (winnerView != null && winnerView.Owner != null && !string.IsNullOrWhiteSpace(winnerView.Owner.NickName))
         {
-            playersAliveText.text = $"Jugadores vivos: {aliveCount}";
+            return winnerView.Owner.NickName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(PhotonNetwork.NickName))
+        {
+            return PhotonNetwork.NickName;
+        }
+
+        return alivePlayers[0].name;
+    }
+
+    private IEnumerator ReturnToLobbyAfterDelay()
+    {
+        yield return new WaitForSecondsRealtime(returnToLobbyDelay);
+        Time.timeScale = 1f;
+
+        if (!PhotonNetwork.InRoom || PhotonNetwork.IsMasterClient)
+        {
+            PhotonNetwork.LoadLevel(lobbySceneName);
         }
     }
 }
