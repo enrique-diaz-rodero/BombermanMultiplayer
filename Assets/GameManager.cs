@@ -12,6 +12,7 @@ using UnityEngine.UI;
 /// Tracks players tagged with "Player", updates the HUD counter when players are destroyed,
 /// and displays the winner message when only one player remains alive.
 /// </summary>
+[RequireComponent(typeof(PhotonView))]
 public class GameManager : MonoBehaviourPunCallbacks
 {
 
@@ -286,46 +287,58 @@ public class GameManager : MonoBehaviourPunCallbacks
 
     public void StartOfficialMatch()
     {
-        if (PhotonNetwork.InRoom && !PhotonNetwork.IsMasterClient)
+        if (PhotonNetwork.InRoom)
         {
-            return;
-        }
+            if (!PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null || PhotonNetwork.CurrentRoom.PlayerCount < 2)
+            {
+                return;
+            }
 
-        StopAllCoroutines();
-        Time.timeScale = 1f;
-        isGameStarted = true;
-        RefreshStartGameButton();
-
-        if (PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null)
-        {
             ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
             {
                 { GameStartedPropertyKey, true }
             };
             PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+
+            photonView.RPC("RPC_StartOfficialMatch", RpcTarget.All);
+            return;
         }
 
-        ReloadCurrentScene();
+        RPC_StartOfficialMatch();
+    }
+
+    [PunRPC]
+    public void RPC_StartOfficialMatch()
+    {
+        StopAllCoroutines();
+        Time.timeScale = 1f;
+        isGameStarted = true;
+        matchHasEnded = false;
+        RefreshStartGameButton();
+        lastDisplayedCount = -1;
+        UpdateStatusText();
     }
 
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
+        RefreshStartGameButton();
+
         if (PhotonNetwork.CurrentRoom == null)
         {
             return;
         }
 
-        if (!isGameStarted && PhotonNetwork.CurrentRoom.PlayerCount == 2)
+        if (!isGameStarted && !matchHasEnded && PhotonNetwork.CurrentRoom.PlayerCount >= 2)
         {
-            if (PhotonNetwork.IsMasterClient)
-            {
-                ReloadCurrentScene();
-            }
-
-            return;
+            matchHasStarted = false;
         }
+    }
 
-        if (!isGameStarted && !matchHasEnded && PhotonNetwork.CurrentRoom.PlayerCount > 2)
+    public override void OnPlayerLeftRoom(Player otherPlayer)
+    {
+        RefreshStartGameButton();
+
+        if (!isGameStarted && !matchHasEnded && (PhotonNetwork.CurrentRoom == null || PhotonNetwork.CurrentRoom.PlayerCount < 2))
         {
             matchHasStarted = false;
         }
@@ -368,9 +381,10 @@ public class GameManager : MonoBehaviourPunCallbacks
             return;
         }
 
-        bool showButton = !isGameStarted && PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient;
-        startGameButton.gameObject.SetActive(showButton);
-        startGameButton.interactable = showButton;
+        bool isMasterInWarmup = !isGameStarted && PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient;
+        bool hasEnoughPlayers = PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount >= 2;
+        startGameButton.gameObject.SetActive(isMasterInWarmup);
+        startGameButton.interactable = isMasterInWarmup && hasEnoughPlayers;
     }
 
     private void ReloadCurrentScene()
