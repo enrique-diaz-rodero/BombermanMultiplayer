@@ -15,7 +15,7 @@ GameObject:
   - component: {fileID: 5993152804197160591}
   m_Layer: 0
   m_Name: BombPrefab
-  m_TagString: Untagged
+  m_TagString: Bomb
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -152,6 +152,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 920e26b49943401b99e00f4562347313, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BombController
+  range: 2
   fuseDuration: 3
   explosionRange: 2
   gridSize: 1
