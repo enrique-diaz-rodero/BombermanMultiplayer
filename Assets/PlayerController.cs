@@ -3,7 +3,7 @@ using Photon.Pun;
 using UnityEngine;
 
 [RequireComponent(typeof(PhotonView))]
-public class PlayerController : MonoBehaviourPun
+public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
 {
     private const float CellCenterOffset = 0.5f;
 
@@ -30,12 +30,89 @@ public class PlayerController : MonoBehaviourPun
     private bool isMoving;
     private bool isDead;
 
+    public bool IsBot { get; private set; }
+    public string DisplayName { get; private set; }
+    public int RoundId { get; private set; }
+    public bool IsMoving => isMoving;
+    public Vector2Int GridPosition => gridPosition;
+    public int ActiveBombs => activeBombs;
+    public int CurrentMaxBombs => currentMaxBombs;
+    public int CurrentExplosionRange => currentExplosionRange;
+
+    public void OnPhotonInstantiate(PhotonMessageInfo info)
+    {
+        object[] data = info.photonView != null ? info.photonView.InstantiationData : null;
+        if (data != null && data.Length > 0 && data[0] is int skinIndex)
+        {
+            ApplySkin(skinIndex);
+        }
+
+        bool isBot = data != null && data.Length > 1 && data[1] is bool botFlag && botFlag;
+        string syncedName = data != null && data.Length > 2 && data[2] is string nameStr
+            ? nameStr
+            : (info.Sender != null ? info.Sender.NickName : null);
+
+        if (data != null && data.Length > 3 && data[3] is int syncedRoundId)
+        {
+            RoundId = syncedRoundId;
+        }
+
+        SetAsBot(isBot, syncedName);
+
+        if (isBot && GetComponent<BotController>() == null)
+        {
+            gameObject.AddComponent<BotController>();
+        }
+
+        gridPosition = WorldToGrid(transform.position);
+        targetWorldPosition = GridToWorld(gridPosition);
+    }
+
+    public void SetRoundId(int roundId)
+    {
+        RoundId = roundId;
+    }
+
+    public void SetAsBot(bool bot, string displayName = null)
+    {
+        IsBot = bot;
+        if (!string.IsNullOrWhiteSpace(displayName))
+        {
+            DisplayName = displayName.Trim();
+            gameObject.name = DisplayName;
+        }
+    }
+
+    public void SetDisplayName(string displayName)
+    {
+        if (!string.IsNullOrWhiteSpace(displayName))
+        {
+            DisplayName = displayName.Trim();
+            gameObject.name = DisplayName;
+        }
+    }
+
+    public void ApplySkin(int skinIndex)
+    {
+        SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
+        if (sr != null)
+        {
+            sr.color = GameSession.GetSkinColor(skinIndex);
+        }
+    }
+
+    private void Awake()
+    {
+        gridPosition = WorldToGrid(transform.position);
+        targetWorldPosition = GridToWorld(gridPosition);
+    }
+
     private void Start()
     {
         moveDuration = baseMoveDuration;
         currentMaxBombs = Mathf.Max(1, maxBombs);
 
-        if (PhotonNetwork.InRoom && !photonView.IsMine)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom && !photonView.IsMine)
         {
             return;
         }
@@ -48,52 +125,86 @@ public class PlayerController : MonoBehaviourPun
 
     private void Update()
     {
-        if (photonView.IsMine)
+        if (isDead)
+        {
+            return;
+        }
+
+        bool canControlLocally = GameSession.IsOfflineBotsMode || !PhotonNetwork.InRoom || photonView.IsMine;
+        if (!canControlLocally)
+        {
+            return;
+        }
+
+        if (!IsBot)
         {
             HandleBombInput();
+        }
 
-            if (isMoving)
+        if (Time.timeScale == 0f)
+        {
+            return;
+        }
+
+        if (isMoving)
+        {
+            if (moveDuration <= 0f)
             {
-                if (moveDuration <= 0f)
+                transform.position = targetWorldPosition;
+                isMoving = false;
+            }
+            else
+            {
+                float moveSpeed = gridSize / moveDuration;
+                transform.position = Vector3.MoveTowards(transform.position, targetWorldPosition, moveSpeed * Time.deltaTime);
+
+                if ((transform.position - targetWorldPosition).sqrMagnitude <= 0.000001f)
                 {
                     transform.position = targetWorldPosition;
                     isMoving = false;
                 }
                 else
                 {
-                    float moveSpeed = gridSize / moveDuration;
-                    transform.position = Vector3.MoveTowards(transform.position, targetWorldPosition, moveSpeed * Time.deltaTime);
-
-                    if ((transform.position - targetWorldPosition).sqrMagnitude <= 0.000001f)
-                    {
-                        transform.position = targetWorldPosition;
-                        isMoving = false;
-                    }
-                    else
-                    {
-                        return;
-                    }
+                    return;
                 }
             }
-
-            UpdateIgnoredBombState();
-
-            Vector2Int direction = GetInputDirection();
-            if (direction == Vector2Int.zero)
-            {
-                return;
-            }
-
-            Vector2Int nextCell = gridPosition + direction;
-            Vector3 nextWorldPosition = GridToWorld(nextCell);
-
-            if (CanMoveTo(nextWorldPosition))
-            {
-                gridPosition = nextCell;
-                targetWorldPosition = nextWorldPosition;
-                isMoving = true;
-            }
         }
+
+        UpdateIgnoredBombState();
+
+        if (IsBot)
+        {
+            return;
+        }
+
+        Vector2Int direction = GetInputDirection();
+        if (direction == Vector2Int.zero)
+        {
+            return;
+        }
+
+        TryStepInDirection(direction);
+    }
+
+    public bool TryStepInDirection(Vector2Int direction)
+    {
+        if (isMoving || direction == Vector2Int.zero)
+        {
+            return false;
+        }
+
+        Vector2Int nextCell = gridPosition + direction;
+        Vector3 nextWorldPosition = GridToWorld(nextCell);
+
+        if (!CanMoveTo(nextWorldPosition))
+        {
+            return false;
+        }
+
+        gridPosition = nextCell;
+        targetWorldPosition = nextWorldPosition;
+        isMoving = true;
+        return true;
     }
 
     private void HandleBombInput()
@@ -102,25 +213,31 @@ public class PlayerController : MonoBehaviourPun
         {
             return;
         }
+
         if (!Input.GetKeyDown(KeyCode.Space))
         {
             return;
         }
 
-        if (activeBombs >= currentMaxBombs)
+        TryPlaceBomb();
+    }
+
+    public bool TryPlaceBomb()
+    {
+        if (Time.timeScale == 0f || activeBombs >= currentMaxBombs)
         {
-            return;
+            return false;
         }
 
         Vector2Int currentCell = WorldToGrid(transform.position);
         Vector3 bombPosition = GridToWorld(currentCell);
         if (HasBombAtCell(bombPosition))
         {
-            return;
+            return false;
         }
 
         GameObject bombInstance;
-        if (PhotonNetwork.InRoom)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
         {
             string resourceName = !string.IsNullOrEmpty(bombPrefabName)
                 ? bombPrefabName
@@ -129,19 +246,24 @@ public class PlayerController : MonoBehaviourPun
             if (string.IsNullOrEmpty(resourceName))
             {
                 Debug.LogWarning("PlayerController: bombPrefabName is not configured for PhotonNetwork.Instantiate.");
-                return;
+                return false;
             }
 
-            bombInstance = PhotonNetwork.Instantiate(resourceName, bombPosition, Quaternion.identity);
+            object[] instantiationData = { currentExplosionRange };
+            bombInstance = IsBot
+                ? PhotonNetwork.InstantiateRoomObject(resourceName, bombPosition, Quaternion.identity, 0, instantiationData)
+                : PhotonNetwork.Instantiate(resourceName, bombPosition, Quaternion.identity, 0, instantiationData);
         }
         else
         {
-            if (bombPrefab == null)
+            GameObject prefabToUse = bombPrefab != null ? bombPrefab : Resources.Load<GameObject>(bombPrefabName);
+            if (prefabToUse == null)
             {
-                return;
+                Debug.LogWarning("PlayerController: Could not find bombPrefab for offline instantiation.");
+                return false;
             }
 
-            bombInstance = Instantiate(bombPrefab, bombPosition, Quaternion.identity);
+            bombInstance = Instantiate(prefabToUse, bombPosition, Quaternion.identity);
         }
 
         activeBombs++;
@@ -155,6 +277,7 @@ public class PlayerController : MonoBehaviourPun
         }
 
         Physics2D.SyncTransforms();
+        return true;
     }
 
     public void OnBombExploded()
@@ -164,7 +287,7 @@ public class PlayerController : MonoBehaviourPun
 
     public void ApplyPowerUp(PowerUpType type)
     {
-        if (PhotonNetwork.InRoom && !photonView.IsMine)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom && !photonView.IsMine)
         {
             return;
         }
@@ -201,12 +324,12 @@ public class PlayerController : MonoBehaviourPun
 
     public void Die()
     {
-        if (isDead)
+        if (isDead || Time.timeScale == 0f)
         {
             return;
         }
 
-        if (PhotonNetwork.InRoom)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
         {
             if (photonView.IsMine)
             {
@@ -283,6 +406,42 @@ public class PlayerController : MonoBehaviourPun
         return direction;
     }
 
+    public bool CanMoveToCell(Vector2Int cell)
+    {
+        return CanMoveTo(GridToWorld(cell));
+    }
+
+    public bool HasWallAtCell(Vector2Int cell)
+    {
+        return HasTagAtCell(cell, wallTag);
+    }
+
+    public bool HasBlockAtCell(Vector2Int cell)
+    {
+        return HasTagAtCell(cell, blockTag);
+    }
+
+    private bool HasTagAtCell(Vector2Int cell, string tagName)
+    {
+        if (string.IsNullOrEmpty(tagName))
+        {
+            return false;
+        }
+
+        Vector3 center = GridToWorld(cell);
+        Vector2 checkSize = Vector2.one * (gridSize * 0.5f);
+        Collider2D[] hits = Physics2D.OverlapBoxAll(center, checkSize, 0f, obstacleLayer);
+        foreach (Collider2D hit in hits)
+        {
+            if (hit != null && hit.CompareTag(tagName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool CanMoveTo(Vector3 targetPosition)
     {
         Vector2 checkSize = Vector2.one * (gridSize * 0.8f);
@@ -321,14 +480,14 @@ public class PlayerController : MonoBehaviourPun
         return isWall || isBlock;
     }
 
-    private Vector2Int WorldToGrid(Vector3 worldPosition)
+    public Vector2Int WorldToGrid(Vector3 worldPosition)
     {
         int x = Mathf.FloorToInt(worldPosition.x / gridSize);
         int y = Mathf.FloorToInt(worldPosition.y / gridSize);
         return new Vector2Int(x, y);
     }
 
-    private Vector3 GridToWorld(Vector2Int cell)
+    public Vector3 GridToWorld(Vector2Int cell)
     {
         return new Vector3((cell.x + CellCenterOffset) * gridSize, (cell.y + CellCenterOffset) * gridSize, transform.position.z);
     }

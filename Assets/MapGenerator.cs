@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using ExitGames.Client.Photon;
 using Photon.Pun;
+using Photon.Realtime;
 using UnityEngine;
 
 /// <summary>
@@ -8,8 +10,14 @@ using UnityEngine;
 /// and guaranteed empty corner spawn zones.
 /// </summary>
 [RequireComponent(typeof(PhotonView))]
-public class MapGenerator : MonoBehaviourPun
+public class MapGenerator : MonoBehaviourPunCallbacks
 {
+    public static MapGenerator Instance { get; private set; }
+
+    public const string MapSeedPropertyKey = "mapSeed";
+    public const string MapPlayerCountPropertyKey = "mapPlayerCount";
+    public const string MapGenerationIdPropertyKey = "mapGenId";
+
     private const string WallTag = "Muro";
     private const string BlockTag = "Block";
     private const float DestructibleBlockProbability = 0.75f;
@@ -25,22 +33,76 @@ public class MapGenerator : MonoBehaviourPun
     [SerializeField] private GameObject indestructibleWallPrefab;
     [SerializeField] private GameObject destructibleBlockPrefab;
 
+    private readonly Dictionary<Vector2Int, GameObject> destructibleBlocks = new Dictionary<Vector2Int, GameObject>();
+    private readonly HashSet<Vector2Int> destroyedCellSet = new HashSet<Vector2Int>();
+    private readonly List<int> destroyedBlockCoords = new List<int>();
+    private int currentSeed;
+    private int currentGenerationId;
+    private bool hasGeneratedCurrentRound;
+
     private void Awake()
     {
-        if (PhotonNetwork.InRoom)
+        Instance = this;
+
+        if (GameSession.IsOfflineBotsMode)
         {
-            playerCount = Mathf.Clamp(PhotonNetwork.CurrentRoom.PlayerCount, 2, 4);
+            playerCount = Mathf.Clamp(1 + GameSession.OfflineBotCount, 2, 4);
         }
+        else if (PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null)
+        {
+            if (PhotonNetwork.CurrentRoom.CustomProperties != null &&
+                PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(MapPlayerCountPropertyKey, out object countValue) &&
+                countValue is int syncedCount)
+            {
+                playerCount = Mathf.Clamp(syncedCount, 2, 4);
+            }
+            else
+            {
+                playerCount = GetOnlineTargetPlayerCount();
+            }
+        }
+    }
+
+    private static int GetOnlineTargetPlayerCount()
+    {
+        if (PhotonNetwork.CurrentRoom == null)
+        {
+            return 2;
+        }
+
+        int humans = PhotonNetwork.CurrentRoom.PlayerCount;
+        bool fillWithBots = GameSession.OnlineFillWithBots;
+        int botTarget = GameSession.OnlineBotTargetPlayers;
+
+        Hashtable props = PhotonNetwork.CurrentRoom.CustomProperties;
+        if (props != null)
+        {
+            if (props.TryGetValue(GameManager.FillWithBotsPropertyKey, out object fillObj) && fillObj is bool syncedFill)
+            {
+                fillWithBots = syncedFill;
+            }
+
+            if (props.TryGetValue(GameManager.BotTargetPlayersPropertyKey, out object targetObj) && targetObj is int syncedTarget)
+            {
+                botTarget = syncedTarget;
+            }
+        }
+
+        int total = fillWithBots ? Mathf.Max(humans, botTarget) : humans;
+        return Mathf.Clamp(total, 2, 4);
     }
 
     private void Start()
     {
-        if (PhotonNetwork.InRoom)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
         {
             if (PhotonNetwork.IsMasterClient)
             {
-                int seed = Random.Range(int.MinValue, int.MaxValue);
-                photonView.RPC(nameof(RpcGenerateMap), RpcTarget.AllBuffered, seed, playerCount);
+                RegenerateMapForAll();
+            }
+            else
+            {
+                TryApplyMapFromRoomProperties();
             }
         }
         else
@@ -49,12 +111,193 @@ public class MapGenerator : MonoBehaviourPun
         }
     }
 
-    [PunRPC]
-    private void RpcGenerateMap(int seed, int syncedPlayerCount)
+    public void RegenerateMapForAll(int? overridePlayerCount = null)
     {
-        playerCount = syncedPlayerCount;
+        if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null)
+        {
+            return;
+        }
+
+        int nextGenerationId = GetRoomGenerationId() + 1;
+        int syncedPlayerCount = overridePlayerCount.HasValue
+            ? Mathf.Clamp(overridePlayerCount.Value, 2, 4)
+            : GetOnlineTargetPlayerCount();
+        int seed = ComputeDeterministicSeed(PhotonNetwork.CurrentRoom.Name, nextGenerationId);
+
+        Hashtable props = new Hashtable
+        {
+            { MapSeedPropertyKey, seed },
+            { MapPlayerCountPropertyKey, syncedPlayerCount },
+            { MapGenerationIdPropertyKey, nextGenerationId }
+        };
+        PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+
+        photonView.RPC(nameof(RpcGenerateMap), RpcTarget.All, seed, syncedPlayerCount, nextGenerationId);
+    }
+
+    [PunRPC]
+    private void RpcGenerateMap(int seed, int syncedPlayerCount, int generationId)
+    {
+        if (hasGeneratedCurrentRound && currentGenerationId == generationId)
+        {
+            return;
+        }
+
+        currentSeed = seed;
+        currentGenerationId = generationId;
+        playerCount = Mathf.Clamp(syncedPlayerCount, 2, 4);
+        hasGeneratedCurrentRound = true;
+
         Random.InitState(seed);
         GenerateMap();
+    }
+
+    [PunRPC]
+    private void RpcSyncMapState(int seed, int syncedPlayerCount, int generationId, int[] destroyedCoords)
+    {
+        if (!hasGeneratedCurrentRound || currentGenerationId != generationId)
+        {
+            hasGeneratedCurrentRound = false;
+            RpcGenerateMap(seed, syncedPlayerCount, generationId);
+        }
+
+        if (destroyedCoords == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i + 1 < destroyedCoords.Length; i += 2)
+        {
+            DestroyBlockLocal(new Vector2Int(destroyedCoords[i], destroyedCoords[i + 1]));
+        }
+    }
+
+    public void DestroyBlockAtWorldPosition(Vector3 worldPosition)
+    {
+        Vector2Int cell = WorldToGrid(worldPosition);
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
+        {
+            photonView.RPC(nameof(RpcDestroyBlock), RpcTarget.All, cell.x, cell.y);
+        }
+        else
+        {
+            DestroyBlockLocal(cell);
+        }
+    }
+
+    [PunRPC]
+    private void RpcDestroyBlock(int x, int y)
+    {
+        DestroyBlockLocal(new Vector2Int(x, y));
+    }
+
+    private void DestroyBlockLocal(Vector2Int cell)
+    {
+        if (destroyedCellSet.Add(cell))
+        {
+            destroyedBlockCoords.Add(cell.x);
+            destroyedBlockCoords.Add(cell.y);
+        }
+
+        if (destructibleBlocks.TryGetValue(cell, out GameObject block))
+        {
+            destructibleBlocks.Remove(cell);
+            if (block != null)
+            {
+                block.SetActive(false);
+                Destroy(block);
+            }
+
+            return;
+        }
+
+        Vector3 cellCenter = GetCellCenterPosition(cell.x, cell.y);
+        Collider2D[] hits = Physics2D.OverlapBoxAll(cellCenter, Vector2.one * (cellSize * 0.4f), 0f);
+        foreach (Collider2D hit in hits)
+        {
+            if (hit != null && hit.CompareTag(BlockTag))
+            {
+                hit.gameObject.SetActive(false);
+                Destroy(hit.gameObject);
+            }
+        }
+    }
+
+    public override void OnPlayerEnteredRoom(Player newPlayer)
+    {
+        if (PhotonNetwork.IsMasterClient && hasGeneratedCurrentRound && newPlayer != null)
+        {
+            photonView.RPC(
+                nameof(RpcSyncMapState),
+                newPlayer,
+                currentSeed,
+                playerCount,
+                currentGenerationId,
+                destroyedBlockCoords.ToArray());
+        }
+    }
+
+    public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
+    {
+        if (propertiesThatChanged == null)
+        {
+            return;
+        }
+
+        if (propertiesThatChanged.ContainsKey(MapGenerationIdPropertyKey) ||
+            propertiesThatChanged.ContainsKey(MapSeedPropertyKey))
+        {
+            TryApplyMapFromRoomProperties();
+        }
+    }
+
+    private void TryApplyMapFromRoomProperties()
+    {
+        if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom == null || PhotonNetwork.CurrentRoom.CustomProperties == null)
+        {
+            return;
+        }
+
+        Hashtable props = PhotonNetwork.CurrentRoom.CustomProperties;
+        if (props.TryGetValue(MapSeedPropertyKey, out object seedObj) && seedObj is int seed &&
+            props.TryGetValue(MapPlayerCountPropertyKey, out object countObj) && countObj is int syncedCount &&
+            props.TryGetValue(MapGenerationIdPropertyKey, out object genObj) && genObj is int genId)
+        {
+            RpcGenerateMap(seed, syncedCount, genId);
+        }
+    }
+
+    private static int GetRoomGenerationId()
+    {
+        if (PhotonNetwork.CurrentRoom != null &&
+            PhotonNetwork.CurrentRoom.CustomProperties != null &&
+            PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(MapGenerationIdPropertyKey, out object genObj) &&
+            genObj is int genId)
+        {
+            return genId;
+        }
+
+        return 0;
+    }
+
+    private static int ComputeDeterministicSeed(string roomName, int generationId)
+    {
+        unchecked
+        {
+            int hash = (int)2166136261;
+            if (!string.IsNullOrEmpty(roomName))
+            {
+                for (int i = 0; i < roomName.Length; i++)
+                {
+                    hash ^= roomName[i];
+                    hash *= 16777619;
+                }
+            }
+
+            hash ^= generationId;
+            hash *= 16777619;
+            return hash;
+        }
     }
 
     public Vector3 GetSpawnPosition(int playerIndex)
@@ -98,7 +341,7 @@ public class MapGenerator : MonoBehaviourPun
 
                 if (IsBorder(x, y, max))
                 {
-                    SpawnTile(indestructibleWallPrefab, cellCenter, WallTag);
+                    SpawnTile(indestructibleWallPrefab, cellCenter, WallTag, new Vector2Int(x, y));
                 }
                 else if (safeSpawnCells.Contains(new Vector2Int(x, y)))
                 {
@@ -107,11 +350,11 @@ public class MapGenerator : MonoBehaviourPun
                 }
                 else if (x % 2 == 0 && y % 2 == 0)
                 {
-                    SpawnTile(indestructibleWallPrefab, cellCenter, WallTag);
+                    SpawnTile(indestructibleWallPrefab, cellCenter, WallTag, new Vector2Int(x, y));
                 }
                 else if (Random.value < DestructibleBlockProbability)
                 {
-                    SpawnTile(destructibleBlockPrefab, cellCenter, BlockTag);
+                    SpawnTile(destructibleBlockPrefab, cellCenter, BlockTag, new Vector2Int(x, y));
                 }
             }
         }
@@ -171,10 +414,21 @@ public class MapGenerator : MonoBehaviourPun
         return safeCells;
     }
 
-    private void SpawnTile(GameObject prefab, Vector3 position, string tileTag)
+    private void SpawnTile(GameObject prefab, Vector3 position, string tileTag, Vector2Int cell)
     {
         GameObject instance = Instantiate(prefab, position, Quaternion.identity, transform);
         instance.tag = tileTag;
+        if (tileTag == BlockTag)
+        {
+            destructibleBlocks[cell] = instance;
+        }
+    }
+
+    private Vector2Int WorldToGrid(Vector3 worldPosition)
+    {
+        int x = Mathf.FloorToInt(worldPosition.x / cellSize);
+        int y = Mathf.FloorToInt(worldPosition.y / cellSize);
+        return new Vector2Int(x, y);
     }
 
     private Vector3 GetCellCenterPosition(int x, int y)
@@ -189,9 +443,15 @@ public class MapGenerator : MonoBehaviourPun
 
     private void ClearExistingChildren()
     {
+        destructibleBlocks.Clear();
+        destroyedCellSet.Clear();
+        destroyedBlockCoords.Clear();
+
         for (int i = transform.childCount - 1; i >= 0; i--)
         {
-            Destroy(transform.GetChild(i).gameObject);
+            GameObject child = transform.GetChild(i).gameObject;
+            child.SetActive(false);
+            Destroy(child);
         }
     }
 

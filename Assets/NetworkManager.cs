@@ -7,6 +7,8 @@ using UnityEngine;
 /// </summary>
 public class NetworkManager : MonoBehaviourPunCallbacks
 {
+    public const byte MaxPlayersPerRoom = 4;
+
     public static NetworkManager Instance { get; private set; }
 
     private void Awake()
@@ -25,15 +27,29 @@ public class NetworkManager : MonoBehaviourPunCallbacks
     private void Start()
     {
         PhotonNetwork.AutomaticallySyncScene = true;
+    }
+
+    public void ConnectToPhoton()
+    {
+        PhotonNetwork.AutomaticallySyncScene = true;
 
         if (!PhotonNetwork.IsConnected)
         {
             PhotonNetwork.ConnectUsingSettings();
         }
+        else if (PhotonNetwork.IsConnectedAndReady && !PhotonNetwork.InLobby && !PhotonNetwork.InRoom)
+        {
+            PhotonNetwork.JoinLobby();
+        }
     }
 
     public override void OnConnectedToMaster()
     {
+        if (GameSession.IsOfflineBotsMode)
+        {
+            return;
+        }
+
         Debug.Log("NetworkManager: Conectado al servidor maestro de Photon. Uniéndose al lobby...");
         PhotonNetwork.JoinLobby();
     }

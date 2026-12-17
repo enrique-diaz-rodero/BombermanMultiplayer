@@ -1,78 +1,351 @@
+using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Controls the lobby UI buttons for creating/joining rooms and starting the match as MasterClient.
+/// Controls both the main menu (nickname, skin selector, offline bots warmup, online play)
+/// and the online Photon lobby panel.
 /// </summary>
 public class LobbyUI : MonoBehaviourPunCallbacks
 {
-    [Header("Nickname")]
-    [SerializeField] private TMP_InputField nicknameInputField;
+    [Header("Paneles")]
+    [SerializeField] private GameObject mainMenuPanel;
+    [SerializeField] private GameObject onlineLobbyPanel;
+    [SerializeField] private GameObject botSetupPanel;
 
-    [Header("Botones del Lobby")]
+    [Header("Menú Principal")]
+    [SerializeField] private TMP_InputField nicknameInputField;
+    [SerializeField] private Button prevSkinButton;
+    [SerializeField] private Button nextSkinButton;
+    [SerializeField] private TMP_Text skinText;
+    [SerializeField] private Image skinPreviewImage;
+    [SerializeField] private Button offlineBotsButton;
+    [SerializeField] private Button playOnlineButton;
+
+    [Header("Selector de Bots (Calentamiento Local)")]
+    [SerializeField] private TMP_Text botCountText;
+    [SerializeField] private Button decreaseBotsButton;
+    [SerializeField] private Button increaseBotsButton;
+    [SerializeField] private Button confirmBotsButton;
+    [SerializeField] private Button cancelBotsButton;
+
+    [Header("Botones del Lobby Online")]
     [SerializeField] private Button createRoomButton;
     [SerializeField] private Button joinRoomButton;
     [SerializeField] private Button startGameButton;
+    [SerializeField] private Button backToMenuButton;
+
+    [Header("Rellenar con Bots (Online - Solo Master)")]
+    [SerializeField] private Toggle fillWithBotsToggle;
+    [SerializeField] private GameObject onlineBotTargetPanel;
+    [SerializeField] private TMP_Text onlineBotTargetText;
+    [SerializeField] private Button decreaseOnlineBotTargetButton;
+    [SerializeField] private Button increaseOnlineBotTargetButton;
 
     [Header("UI de Estado")]
     [SerializeField] private TMP_Text statusText;
 
-    [Header("Configuración de Sala")]
-    [SerializeField] private byte maxPlayers = 4;
+    [Header("Configuración")]
+    [SerializeField] private byte maxPlayers = NetworkManager.MaxPlayersPerRoom;
+    [SerializeField] private string gameSceneName = "SampleScene";
 
     private bool suppressNextLeftRoomStatus;
+    private bool suppressToggleCallback;
 
     private void Awake()
     {
-        if (createRoomButton != null)
-        {
-            createRoomButton.onClick.AddListener(CreateRoom);
-        }
+        Time.timeScale = 1f;
+        maxPlayers = NetworkManager.MaxPlayersPerRoom;
 
-        if (joinRoomButton != null)
-        {
-            joinRoomButton.onClick.AddListener(JoinRandomRoom);
-        }
+        if (prevSkinButton != null) prevSkinButton.onClick.AddListener(SelectPreviousSkin);
+        if (nextSkinButton != null) nextSkinButton.onClick.AddListener(SelectNextSkin);
+        if (offlineBotsButton != null) offlineBotsButton.onClick.AddListener(OpenBotSetup);
+        if (playOnlineButton != null) playOnlineButton.onClick.AddListener(OpenOnlineLobby);
 
-        if (startGameButton != null)
-        {
-            startGameButton.onClick.AddListener(StartGame);
-        }
+        if (decreaseBotsButton != null) decreaseBotsButton.onClick.AddListener(DecreaseBotCount);
+        if (increaseBotsButton != null) increaseBotsButton.onClick.AddListener(IncreaseBotCount);
+        if (confirmBotsButton != null) confirmBotsButton.onClick.AddListener(StartOfflineBotsMatch);
+        if (cancelBotsButton != null) cancelBotsButton.onClick.AddListener(CloseBotSetup);
+
+        if (createRoomButton != null) createRoomButton.onClick.AddListener(CreateRoom);
+        if (joinRoomButton != null) joinRoomButton.onClick.AddListener(JoinRandomRoom);
+        if (backToMenuButton != null) backToMenuButton.onClick.AddListener(BackToMainMenu);
+
+        if (fillWithBotsToggle != null) fillWithBotsToggle.onValueChanged.AddListener(OnOnlineFillWithBotsChanged);
+        if (decreaseOnlineBotTargetButton != null) decreaseOnlineBotTargetButton.onClick.AddListener(DecreaseOnlineBotTarget);
+        if (increaseOnlineBotTargetButton != null) increaseOnlineBotTargetButton.onClick.AddListener(IncreaseOnlineBotTarget);
+
+        FindStartGameButton();
     }
 
     private void Start()
     {
         Time.timeScale = 1f;
-        GameManager.isGameStarted = false;
+        FindStartGameButton();
+        GameManager.IsOfficialMatchRunning = false;
         SetLobbyButtonsInteractable(false);
 
-        if (nicknameInputField != null && !string.IsNullOrWhiteSpace(PhotonNetwork.NickName))
+        if (nicknameInputField != null)
         {
-            nicknameInputField.text = PhotonNetwork.NickName;
+            string initialName = !string.IsNullOrWhiteSpace(PhotonNetwork.NickName)
+                ? PhotonNetwork.NickName
+                : GameSession.PlayerNickname;
+            nicknameInputField.text = string.IsNullOrWhiteSpace(initialName) ? "Jugador" : initialName;
+        }
+
+        UpdateSkinUI();
+        UpdateBotCountUI();
+        UpdateOnlineBotFillUI();
+
+        if (PhotonNetwork.InRoom)
+        {
+            ShowOnlineLobbyPanel();
+            RefreshUI();
+        }
+        else
+        {
+            GameSession.IsOfflineBotsMode = false;
+            ShowMainMenuPanel();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (prevSkinButton != null) prevSkinButton.onClick.RemoveListener(SelectPreviousSkin);
+        if (nextSkinButton != null) nextSkinButton.onClick.RemoveListener(SelectNextSkin);
+        if (offlineBotsButton != null) offlineBotsButton.onClick.RemoveListener(OpenBotSetup);
+        if (playOnlineButton != null) playOnlineButton.onClick.RemoveListener(OpenOnlineLobby);
+
+        if (decreaseBotsButton != null) decreaseBotsButton.onClick.RemoveListener(DecreaseBotCount);
+        if (increaseBotsButton != null) increaseBotsButton.onClick.RemoveListener(IncreaseBotCount);
+        if (confirmBotsButton != null) confirmBotsButton.onClick.RemoveListener(StartOfflineBotsMatch);
+        if (cancelBotsButton != null) cancelBotsButton.onClick.RemoveListener(CloseBotSetup);
+
+        if (createRoomButton != null) createRoomButton.onClick.RemoveListener(CreateRoom);
+        if (joinRoomButton != null) joinRoomButton.onClick.RemoveListener(JoinRandomRoom);
+        if (backToMenuButton != null) backToMenuButton.onClick.RemoveListener(BackToMainMenu);
+        if (startGameButton != null) startGameButton.onClick.RemoveListener(StartGame);
+
+        if (fillWithBotsToggle != null) fillWithBotsToggle.onValueChanged.RemoveListener(OnOnlineFillWithBotsChanged);
+        if (decreaseOnlineBotTargetButton != null) decreaseOnlineBotTargetButton.onClick.RemoveListener(DecreaseOnlineBotTarget);
+        if (increaseOnlineBotTargetButton != null) increaseOnlineBotTargetButton.onClick.RemoveListener(IncreaseOnlineBotTarget);
+    }
+
+    private void ShowMainMenuPanel()
+    {
+        if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
+        if (onlineLobbyPanel != null) onlineLobbyPanel.SetActive(false);
+        CloseBotSetup();
+    }
+
+    private void ShowOnlineLobbyPanel()
+    {
+        if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
+        if (botSetupPanel != null) botSetupPanel.SetActive(false);
+        if (onlineLobbyPanel != null) onlineLobbyPanel.SetActive(true);
+    }
+
+    public void SelectPreviousSkin()
+    {
+        GameSession.SetSelectedSkinIndex(GameSession.SelectedSkinIndex - 1);
+        UpdateSkinUI();
+    }
+
+    public void SelectNextSkin()
+    {
+        GameSession.SetSelectedSkinIndex(GameSession.SelectedSkinIndex + 1);
+        UpdateSkinUI();
+    }
+
+    private void UpdateSkinUI()
+    {
+        int index = GameSession.NormalizeSkinIndex(GameSession.SelectedSkinIndex);
+        if (skinText != null)
+        {
+            skinText.text = $"Personaje: {GameSession.GetSkinName(index)}";
+        }
+
+        if (skinPreviewImage != null)
+        {
+            skinPreviewImage.color = GameSession.GetSkinColor(index);
+        }
+    }
+
+    public void OpenBotSetup()
+    {
+        SaveNicknameFromInput();
+        if (botSetupPanel != null) botSetupPanel.SetActive(true);
+        if (offlineBotsButton != null) offlineBotsButton.gameObject.SetActive(false);
+        if (playOnlineButton != null) playOnlineButton.gameObject.SetActive(false);
+        UpdateBotCountUI();
+    }
+
+    public void CloseBotSetup()
+    {
+        if (botSetupPanel != null) botSetupPanel.SetActive(false);
+        if (offlineBotsButton != null) offlineBotsButton.gameObject.SetActive(true);
+        if (playOnlineButton != null) playOnlineButton.gameObject.SetActive(true);
+    }
+
+    public void DecreaseBotCount()
+    {
+        GameSession.SetOfflineBotCount(GameSession.OfflineBotCount - 1);
+        UpdateBotCountUI();
+    }
+
+    public void IncreaseBotCount()
+    {
+        GameSession.SetOfflineBotCount(GameSession.OfflineBotCount + 1);
+        UpdateBotCountUI();
+    }
+
+    private void UpdateBotCountUI()
+    {
+        int botCount = Mathf.Clamp(GameSession.OfflineBotCount, 0, 3);
+        GameSession.SetOfflineBotCount(botCount);
+
+        if (botCountText != null)
+        {
+            botCountText.text = $"Bots totales: {botCount}";
+        }
+
+        if (decreaseBotsButton != null)
+        {
+            decreaseBotsButton.interactable = botCount > 0;
+        }
+
+        if (increaseBotsButton != null)
+        {
+            increaseBotsButton.interactable = botCount < 3;
+        }
+    }
+
+    public void OnOnlineFillWithBotsChanged(bool isOn)
+    {
+        if (suppressToggleCallback)
+        {
+            return;
+        }
+
+        GameSession.SetOnlineFillWithBots(isOn);
+        SyncOnlineBotConfigToRoom();
+        UpdateOnlineBotFillUI();
+        UpdateStartGameButtonState();
+    }
+
+    public void DecreaseOnlineBotTarget()
+    {
+        GameSession.SetOnlineBotTargetPlayers(GameSession.OnlineBotTargetPlayers - 1);
+        SyncOnlineBotConfigToRoom();
+        UpdateOnlineBotFillUI();
+        UpdateStartGameButtonState();
+    }
+
+    public void IncreaseOnlineBotTarget()
+    {
+        GameSession.SetOnlineBotTargetPlayers(GameSession.OnlineBotTargetPlayers + 1);
+        SyncOnlineBotConfigToRoom();
+        UpdateOnlineBotFillUI();
+        UpdateStartGameButtonState();
+    }
+
+    private void SyncOnlineBotConfigToRoom()
+    {
+        if (!PhotonNetwork.InRoom || !PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null)
+        {
+            return;
+        }
+
+        Hashtable props = new Hashtable
+        {
+            { GameManager.FillWithBotsPropertyKey, GameSession.OnlineFillWithBots },
+            { GameManager.BotTargetPlayersPropertyKey, GameSession.OnlineBotTargetPlayers }
+        };
+        PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+    }
+
+    private void UpdateOnlineBotFillUI()
+    {
+        bool inRoom = PhotonNetwork.InRoom;
+        bool showMasterBotControls = !inRoom || PhotonNetwork.IsMasterClient;
+
+        if (fillWithBotsToggle != null)
+        {
+            fillWithBotsToggle.gameObject.SetActive(showMasterBotControls);
+            suppressToggleCallback = true;
+            fillWithBotsToggle.isOn = GameSession.OnlineFillWithBots;
+            suppressToggleCallback = false;
+        }
+
+        bool showTargetSelector = showMasterBotControls && GameSession.OnlineFillWithBots;
+        if (onlineBotTargetPanel != null)
+        {
+            onlineBotTargetPanel.SetActive(showTargetSelector);
+        }
+
+        int target = Mathf.Clamp(GameSession.OnlineBotTargetPlayers, 2, 4);
+        if (onlineBotTargetText != null)
+        {
+            onlineBotTargetText.text = $"Total jugadores: {target}";
+        }
+
+        if (decreaseOnlineBotTargetButton != null)
+        {
+            decreaseOnlineBotTargetButton.interactable = target > 2;
+        }
+
+        if (increaseOnlineBotTargetButton != null)
+        {
+            increaseOnlineBotTargetButton.interactable = target < 4;
+        }
+    }
+
+    public void StartOfflineBotsMatch()
+    {
+        SaveNicknameFromInput();
+        GameSession.IsOfflineBotsMode = true;
+
+        if (PhotonNetwork.IsConnected)
+        {
+            PhotonNetwork.Disconnect();
+        }
+
+        SceneManager.LoadScene(gameSceneName);
+    }
+
+    public void OpenOnlineLobby()
+    {
+        SaveNicknameFromInput();
+        GameSession.IsOfflineBotsMode = false;
+
+        ShowOnlineLobbyPanel();
+
+        if (NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.ConnectToPhoton();
+        }
+        else if (!PhotonNetwork.IsConnected)
+        {
+            PhotonNetwork.AutomaticallySyncScene = true;
+            PhotonNetwork.ConnectUsingSettings();
         }
 
         RefreshUI();
     }
 
-    private void OnDestroy()
+    public void BackToMainMenu()
     {
-        if (createRoomButton != null)
+        if (PhotonNetwork.InRoom)
         {
-            createRoomButton.onClick.RemoveListener(CreateRoom);
+            PhotonNetwork.LeaveRoom();
         }
 
-        if (joinRoomButton != null)
-        {
-            joinRoomButton.onClick.RemoveListener(JoinRandomRoom);
-        }
-
-        if (startGameButton != null)
-        {
-            startGameButton.onClick.RemoveListener(StartGame);
-        }
+        GameSession.IsOfflineBotsMode = false;
+        ShowMainMenuPanel();
     }
 
     private void SaveNicknameFromInput()
@@ -83,7 +356,8 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             texto = "Jugador";
         }
 
-        PhotonNetwork.NickName = texto;
+        GameSession.SetPlayerNickname(texto);
+        PhotonNetwork.NickName = GameSession.PlayerNickname;
     }
 
     public void CreateRoom()
@@ -100,12 +374,14 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         string roomName = $"Sala_{Random.Range(1000, 10000)}";
         RoomOptions roomOptions = new RoomOptions
         {
-            MaxPlayers = maxPlayers,
+            MaxPlayers = NetworkManager.MaxPlayersPerRoom,
             IsVisible = true,
             IsOpen = true,
-            CustomRoomProperties = new ExitGames.Client.Photon.Hashtable
+            CustomRoomProperties = new Hashtable
             {
-                { GameManager.GameStartedPropertyKey, false }
+                { GameManager.GameStartedPropertyKey, false },
+                { GameManager.FillWithBotsPropertyKey, GameSession.OnlineFillWithBots },
+                { GameManager.BotTargetPlayersPropertyKey, GameSession.OnlineBotTargetPlayers }
             }
         };
 
@@ -128,10 +404,80 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         PhotonNetwork.JoinRandomRoom();
     }
 
+    public void FindStartGameButton()
+    {
+        if (startGameButton == null)
+        {
+            Button[] childButtons = GetComponentsInChildren<Button>(true);
+            startGameButton = MatchStartGameButton(childButtons);
+
+            if (startGameButton == null)
+            {
+                Button[] sceneButtons = FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                startGameButton = MatchStartGameButton(sceneButtons);
+            }
+        }
+
+        if (startGameButton != null)
+        {
+            startGameButton.onClick.RemoveListener(StartGame);
+            startGameButton.onClick.AddListener(StartGame);
+        }
+    }
+
+    private Button MatchStartGameButton(Button[] candidates)
+    {
+        if (candidates == null)
+        {
+            return null;
+        }
+
+        foreach (Button candidate in candidates)
+        {
+            if (candidate == null ||
+                candidate == createRoomButton ||
+                candidate == joinRoomButton ||
+                candidate == offlineBotsButton ||
+                candidate == playOnlineButton ||
+                candidate == confirmBotsButton)
+            {
+                continue;
+            }
+
+            string buttonName = candidate.gameObject.name;
+            if (buttonName.IndexOf("StartGame", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                buttonName.IndexOf("Iniciar", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return candidate;
+            }
+
+            TMP_Text label = candidate.GetComponentInChildren<TMP_Text>(true);
+            if (label != null && !string.IsNullOrEmpty(label.text) &&
+                (label.text.IndexOf("Iniciar", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 label.text.IndexOf("Start", System.StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private int GetConfiguredTotalOnlinePlayers()
+    {
+        if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom == null)
+        {
+            return 0;
+        }
+
+        int humans = PhotonNetwork.CurrentRoom.PlayerCount;
+        int bots = GameSession.CalculateOnlineBotCount(humans);
+        return Mathf.Clamp(humans + bots, 0, NetworkManager.MaxPlayersPerRoom);
+    }
 
     public void StartGame()
     {
-        if (!PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null || PhotonNetwork.CurrentRoom.PlayerCount < 2)
+        if (!PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null || GetConfiguredTotalOnlinePlayers() < 2)
         {
             return;
         }
@@ -141,47 +487,83 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             startGameButton.interactable = false;
         }
 
-        GameManager.isGameStarted = true;
-        ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
+        GameManager.IsOfficialMatchRunning = true;
+        Hashtable props = new Hashtable
         {
-            { GameManager.GameStartedPropertyKey, true }
+            { GameManager.GameStartedPropertyKey, true },
+            { GameManager.FillWithBotsPropertyKey, GameSession.OnlineFillWithBots },
+            { GameManager.BotTargetPlayersPropertyKey, GameSession.OnlineBotTargetPlayers }
         };
         PhotonNetwork.CurrentRoom.SetCustomProperties(props);
 
         UpdateStatus("Iniciando partida...");
         GameManager gameManager = FindFirstObjectByType<GameManager>();
-        if (gameManager != null && gameManager.photonView != null)
+        if (gameManager != null)
         {
-            gameManager.photonView.RPC("RPC_StartOfficialMatch", RpcTarget.All);
+            gameManager.StartOfficialMatch();
+            return;
         }
+
+        PhotonNetwork.LoadLevel(gameSceneName);
     }
 
     public override void OnConnectedToMaster()
     {
+        if (GameSession.IsOfflineBotsMode) return;
         RefreshUI();
     }
 
     public override void OnJoinedLobby()
     {
+        if (GameSession.IsOfflineBotsMode) return;
         RefreshUI();
     }
 
     public override void OnJoinedRoom()
     {
         suppressNextLeftRoomStatus = false;
-        GameManager.isGameStarted = false;
 
         if (PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom != null)
         {
-            ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
+            GameManager.IsOfficialMatchRunning = false;
+            Hashtable props = new Hashtable
             {
-                { GameManager.GameStartedPropertyKey, false }
+                { GameManager.GameStartedPropertyKey, false },
+                { GameManager.FillWithBotsPropertyKey, GameSession.OnlineFillWithBots },
+                { GameManager.BotTargetPlayersPropertyKey, GameSession.OnlineBotTargetPlayers }
             };
             PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+
+            UpdateStatus("Entrando a calentamiento...");
+            PhotonNetwork.LoadLevel(gameSceneName);
+            return;
         }
 
-        UpdateStatus("Entrando a calentamiento...");
-        PhotonNetwork.LoadLevel("SampleScene");
+        if (PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.CustomProperties != null)
+        {
+            Hashtable roomProps = PhotonNetwork.CurrentRoom.CustomProperties;
+            if (roomProps.TryGetValue(GameManager.GameStartedPropertyKey, out object startedObj) && startedObj is bool started)
+            {
+                GameManager.IsOfficialMatchRunning = started;
+            }
+            else
+            {
+                GameManager.IsOfficialMatchRunning = false;
+            }
+
+            if (roomProps.TryGetValue(GameManager.FillWithBotsPropertyKey, out object fillObj) && fillObj is bool fill)
+            {
+                GameSession.SetOnlineFillWithBots(fill);
+            }
+
+            if (roomProps.TryGetValue(GameManager.BotTargetPlayersPropertyKey, out object targetObj) && targetObj is int target)
+            {
+                GameSession.SetOnlineBotTargetPlayers(target);
+            }
+        }
+
+        UpdateStatus(GameManager.IsOfficialMatchRunning ? "Entrando como espectador..." : "Entrando a calentamiento...");
+        RefreshUI();
     }
 
     public override void OnLeftRoom()
@@ -210,7 +592,6 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         UpdateStartGameButtonState();
     }
 
-
     public override void OnMasterClientSwitched(Player newMasterClient)
     {
         suppressNextLeftRoomStatus = true;
@@ -237,6 +618,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
 
     public override void OnDisconnected(DisconnectCause cause)
     {
+        if (GameSession.IsOfflineBotsMode) return;
         RefreshUI();
         UpdateStatus($"Desconectado: {cause}");
     }
@@ -245,11 +627,6 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     {
         bool inRoom = PhotonNetwork.InRoom;
         bool canUseLobbyButtons = !inRoom && PhotonNetwork.IsConnectedAndReady;
-
-        if (nicknameInputField != null)
-        {
-            nicknameInputField.gameObject.SetActive(!inRoom);
-        }
 
         if (createRoomButton != null)
         {
@@ -263,6 +640,12 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             joinRoomButton.interactable = canUseLobbyButtons;
         }
 
+        if (backToMenuButton != null)
+        {
+            backToMenuButton.gameObject.SetActive(!inRoom);
+        }
+
+        UpdateOnlineBotFillUI();
         UpdateStartGameButtonState();
 
         if (!updateStatusMessage)
@@ -274,10 +657,11 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         {
             string roomName = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.Name : string.Empty;
             int playerCount = PhotonNetwork.CurrentRoom != null ? PhotonNetwork.CurrentRoom.PlayerCount : 0;
+            int totalWithBots = GetConfiguredTotalOnlinePlayers();
             string roleText = PhotonNetwork.IsMasterClient
-                ? (playerCount >= 2 ? "Anfitrión (MasterClient)" : "Anfitrión - Esperando más jugadores...")
+                ? (totalWithBots >= 2 ? "Anfitrión (MasterClient)" : "Anfitrión - Esperando más jugadores...")
                 : "Esperando al anfitrión...";
-            UpdateStatus($"En sala: {roomName} ({playerCount} jugadores) - {roleText}");
+            UpdateStatus($"En sala: {roomName} ({playerCount} humanos / {totalWithBots} total) - {roleText}");
         }
         else if (PhotonNetwork.InLobby)
         {
@@ -297,15 +681,20 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     {
         if (startGameButton == null)
         {
+            FindStartGameButton();
+        }
+
+        if (startGameButton == null)
+        {
             return;
         }
 
-        bool isMasterInRoom = PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient;
-        bool canStart = isMasterInRoom
+        bool canStart = PhotonNetwork.InRoom
+            && PhotonNetwork.IsMasterClient
             && PhotonNetwork.CurrentRoom != null
-            && PhotonNetwork.CurrentRoom.PlayerCount >= 2;
+            && GetConfiguredTotalOnlinePlayers() >= 2;
 
-        startGameButton.gameObject.SetActive(isMasterInRoom);
+        startGameButton.gameObject.SetActive(canStart);
         startGameButton.interactable = canStart;
     }
 
@@ -317,9 +706,8 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         }
 
         string input = nicknameInputField != null ? nicknameInputField.text.Trim() : string.Empty;
-        return string.IsNullOrEmpty(input) ? "Jugador" : input;
+        return string.IsNullOrEmpty(input) ? GameSession.PlayerNickname : input;
     }
-
 
     private void SetLobbyButtonsInteractable(bool interactable)
     {

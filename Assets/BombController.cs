@@ -2,7 +2,7 @@ using Photon.Pun;
 using UnityEngine;
 
 [RequireComponent(typeof(PhotonView))]
-public class BombController : MonoBehaviourPun
+public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
 {
     public int range = 2;
 
@@ -17,8 +17,20 @@ public class BombController : MonoBehaviourPun
     private float fuseTimer;
     
     private bool hasExploded;
+    private bool explosionRequested;
     private PlayerController owner;
     private bool hasNotifiedOwner;
+
+    public void OnPhotonInstantiate(PhotonMessageInfo info)
+    {
+        if (info.photonView != null &&
+            info.photonView.InstantiationData != null &&
+            info.photonView.InstantiationData.Length > 0 &&
+            info.photonView.InstantiationData[0] is int syncedRange)
+        {
+            Initialize(syncedRange);
+        }
+    }
 
     private void Awake()
     {
@@ -40,7 +52,7 @@ public class BombController : MonoBehaviourPun
             return;
         }
 
-        if (PhotonNetwork.InRoom && !photonView.IsMine)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom && !photonView.IsMine)
         {
             return;
         }
@@ -58,6 +70,12 @@ public class BombController : MonoBehaviourPun
         explosionRange = range;
     }
 
+    [PunRPC]
+    public void RpcInitialize(int bombRange)
+    {
+        Initialize(bombRange);
+    }
+
     public void SetOwner(PlayerController playerController)
     {
         owner = playerController;
@@ -66,26 +84,20 @@ public class BombController : MonoBehaviourPun
 
     public void Explode()
     {
-        if (hasExploded)
+        if (hasExploded || explosionRequested)
         {
             return;
         }
 
-        if (PhotonNetwork.InRoom)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
         {
-            if (!photonView.IsMine)
-            {
-                return;
-            }
-
+            explosionRequested = true;
             photonView.RPC(nameof(RpcExplode), RpcTarget.All, transform.position, range);
-            hasExploded = true;
-            NotifyOwner();
-            PhotonNetwork.Destroy(gameObject);
             return;
         }
 
         hasExploded = true;
+        explosionRequested = true;
         SpawnExplosionPattern(transform.position);
         NotifyOwner();
         Destroy(gameObject);
@@ -99,11 +111,30 @@ public class BombController : MonoBehaviourPun
             return;
         }
 
-        range = Mathf.Max(1, syncedRange);
-        explosionRange = range;
+        Initialize(syncedRange);
         hasExploded = true;
+        explosionRequested = true;
+        HideBombVisuals();
         SpawnExplosionPattern(explosionOrigin);
         NotifyOwner();
+
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom && photonView.IsMine)
+        {
+            PhotonNetwork.Destroy(gameObject);
+        }
+    }
+
+    private void HideBombVisuals()
+    {
+        foreach (Collider2D col in GetComponentsInChildren<Collider2D>())
+        {
+            col.enabled = false;
+        }
+
+        foreach (Renderer rend in GetComponentsInChildren<Renderer>())
+        {
+            rend.enabled = false;
+        }
     }
 
     private void SpawnExplosionPattern(Vector3 explosionOrigin)
