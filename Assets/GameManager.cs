@@ -33,6 +33,8 @@ public class GameManager : MonoBehaviourPunCallbacks
     [Header("HUD y Controles")]
     [SerializeField] private TMP_Text playersAliveText;
     [SerializeField] private Button startGameButton;
+    [SerializeField] private Button leaveButton;
+
     [SerializeField] private Toggle fillWithBotsToggle;
     [SerializeField] private GameObject botTargetSelectorRoot;
     [SerializeField] private TMP_Text botTargetCountText;
@@ -72,11 +74,8 @@ public class GameManager : MonoBehaviourPunCallbacks
             mapGenerator = FindFirstObjectByType<MapGenerator>();
         }
 
-        if (GameSession.IsOfflineBotsMode)
-        {
-            IsOfficialMatchRunning = false;
-        }
-        else
+        IsOfficialMatchRunning = false;
+        if (!GameSession.IsOfflineBotsMode)
         {
             SyncStateFromRoomProperties();
         }
@@ -84,6 +83,13 @@ public class GameManager : MonoBehaviourPunCallbacks
         if (startGameButton != null)
         {
             startGameButton.onClick.AddListener(StartOfficialMatch);
+        }
+
+        if (leaveButton != null)
+        {
+            leaveButton.gameObject.SetActive(true);
+            leaveButton.interactable = true;
+            leaveButton.onClick.AddListener(LeaveToMenu);
         }
 
         if (fillWithBotsToggle != null)
@@ -111,6 +117,11 @@ public class GameManager : MonoBehaviourPunCallbacks
         if (startGameButton != null)
         {
             startGameButton.onClick.RemoveListener(StartOfficialMatch);
+        }
+
+        if (leaveButton != null)
+        {
+            leaveButton.onClick.RemoveListener(LeaveToMenu);
         }
 
         if (fillWithBotsToggle != null)
@@ -263,6 +274,16 @@ public class GameManager : MonoBehaviourPunCallbacks
 
         RPC_StartRound(currentRoundId + 1, true, Array.Empty<int>());
     }
+
+    public void LeaveToMenu()
+    {
+        Time.timeScale = 1f;
+        IsOfficialMatchRunning = false;
+        GameSession.IsOfflineBotsMode = false;
+        if (PhotonNetwork.InRoom) PhotonNetwork.LeaveRoom();
+        UnityEngine.SceneManagement.SceneManager.LoadScene("LobbyScene");
+    }
+
 
     [PunRPC]
     public void RPC_StartOfficialMatch()
@@ -1248,18 +1269,21 @@ public class GameManager : MonoBehaviourPunCallbacks
             return 0;
         }
 
-        int localActor = PhotonNetwork.LocalPlayer.ActorNumber;
-        if (activeRoundActorNumbers.Count > 0)
+        int localActorNumber = PhotonNetwork.LocalPlayer.ActorNumber;
+        int index = 0;
+        Player[] players = PhotonNetwork.PlayerList;
+        if (players != null)
         {
-            int actorIndex = activeRoundActorNumbers.IndexOf(localActor);
-            if (actorIndex >= 0)
+            foreach (Player player in players)
             {
-                return Mathf.Clamp(actorIndex, 0, 3);
+                if (player != null && player.ActorNumber < localActorNumber)
+                {
+                    index++;
+                }
             }
         }
 
-        int index = Array.IndexOf(PhotonNetwork.PlayerList, PhotonNetwork.LocalPlayer);
-        return index >= 0 ? Mathf.Clamp(index, 0, 3) : 0;
+        return Mathf.Clamp(index, 0, 3);
     }
 
     private bool CanStartOfficialMatch()
@@ -1291,6 +1315,13 @@ public class GameManager : MonoBehaviourPunCallbacks
             startGameButton.gameObject.SetActive(canStart);
             startGameButton.interactable = canStart;
         }
+
+        if (leaveButton != null)
+        {
+            leaveButton.gameObject.SetActive(true);
+            leaveButton.interactable = true;
+        }
+
 
         if (fillWithBotsToggle != null)
         {

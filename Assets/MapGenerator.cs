@@ -455,6 +455,11 @@ public class MapGenerator : MonoBehaviourPunCallbacks
         }
     }
 
+    public void FitCameraToBoard()
+    {
+        FitCamera(GetBoardSize());
+    }
+
     private void FitCamera(int boardSize)
     {
         Camera mainCam = Camera.main;
