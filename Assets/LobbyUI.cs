@@ -147,6 +147,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
         if (botSetupPanel != null) botSetupPanel.SetActive(false);
         if (onlineLobbyPanel != null) onlineLobbyPanel.SetActive(true);
+        UpdateOnlineBotFillUI();
     }
 
     public void SelectPreviousSkin()
@@ -271,36 +272,37 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     private void UpdateOnlineBotFillUI()
     {
         bool inRoom = PhotonNetwork.InRoom;
-        bool showMasterBotControls = !inRoom || PhotonNetwork.IsMasterClient;
+        bool isOnlinePanelOpen = onlineLobbyPanel == null || onlineLobbyPanel.activeSelf;
+        bool showMasterBotControls = isOnlinePanelOpen && (!inRoom || PhotonNetwork.IsMasterClient);
 
         if (fillWithBotsToggle != null)
         {
             fillWithBotsToggle.gameObject.SetActive(showMasterBotControls);
+            fillWithBotsToggle.interactable = showMasterBotControls;
             suppressToggleCallback = true;
             fillWithBotsToggle.isOn = GameSession.OnlineFillWithBots;
             suppressToggleCallback = false;
         }
 
-        bool showTargetSelector = showMasterBotControls && GameSession.OnlineFillWithBots;
         if (onlineBotTargetPanel != null)
         {
-            onlineBotTargetPanel.SetActive(showTargetSelector);
+            onlineBotTargetPanel.SetActive(showMasterBotControls);
         }
 
         int target = Mathf.Clamp(GameSession.OnlineBotTargetPlayers, 2, 4);
         if (onlineBotTargetText != null)
         {
-            onlineBotTargetText.text = $"Total jugadores: {target}";
+            onlineBotTargetText.text = $"Total: {target}";
         }
 
         if (decreaseOnlineBotTargetButton != null)
         {
-            decreaseOnlineBotTargetButton.interactable = target > 2;
+            decreaseOnlineBotTargetButton.interactable = showMasterBotControls && target > 2;
         }
 
         if (increaseOnlineBotTargetButton != null)
         {
-            increaseOnlineBotTargetButton.interactable = target < 4;
+            increaseOnlineBotTargetButton.interactable = showMasterBotControls && target < 4;
         }
     }
 

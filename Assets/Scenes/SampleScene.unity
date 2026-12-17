@@ -881,9 +881,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameManager
   playersAliveText: {fileID: 12151480}
   startGameButton: {fileID: 1601851656}
+  fillWithBotsToggle: {fileID: 0}
+  botTargetSelectorRoot: {fileID: 0}
+  botTargetCountText: {fileID: 0}
+  decreaseBotTargetButton: {fileID: 0}
+  increaseBotTargetButton: {fileID: 0}
   playerTag: Player
   playerPrefabName: PlayerPrefab
-  mapGenerator: {fileID: 0}
+  mapGenerator: {fileID: 977933685}
   warmupReloadDelay: 3
   returnToLobbyDelay: 5
   lobbySceneName: LobbyScene
