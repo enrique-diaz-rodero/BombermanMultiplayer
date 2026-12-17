@@ -33,6 +33,11 @@ public class ExplosionController : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale == 0f)
+        {
+            return;
+        }
+
         if (!isBlockedByWall)
         {
             CheckCollisions();
@@ -41,6 +46,11 @@ public class ExplosionController : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
+        if (Time.timeScale == 0f)
+        {
+            return;
+        }
+
         ProcessHit(other);
     }
 
@@ -75,8 +85,41 @@ public class ExplosionController : MonoBehaviour
         {
             Vector3 blockPosition = hit.transform.position;
             hit.enabled = false;
-            Destroy(hit.gameObject);
-            TrySpawnPowerUp(blockPosition);
+
+            if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
+            {
+                if (PhotonNetwork.IsMasterClient)
+                {
+                    if (MapGenerator.Instance != null)
+                    {
+                        MapGenerator.Instance.DestroyBlockAtWorldPosition(blockPosition);
+                    }
+                    else
+                    {
+                        Destroy(hit.gameObject);
+                    }
+
+                    TrySpawnPowerUp(blockPosition);
+                }
+                else if (MapGenerator.Instance == null)
+                {
+                    Destroy(hit.gameObject);
+                }
+            }
+            else
+            {
+                if (MapGenerator.Instance != null)
+                {
+                    MapGenerator.Instance.DestroyBlockAtWorldPosition(blockPosition);
+                }
+                else
+                {
+                    Destroy(hit.gameObject);
+                }
+
+                TrySpawnPowerUp(blockPosition);
+            }
+
             return;
         }
 
@@ -101,7 +144,7 @@ public class ExplosionController : MonoBehaviour
             }
 
             PhotonView targetPhotonView = hit.GetComponent<PhotonView>();
-            if (targetPhotonView != null && PhotonNetwork.InRoom)
+            if (targetPhotonView != null && !GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
             {
                 if (targetPhotonView.IsMine)
                 {
@@ -122,7 +165,7 @@ public class ExplosionController : MonoBehaviour
             return;
         }
 
-        if (PhotonNetwork.InRoom)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
         {
             if (!PhotonNetwork.IsMasterClient)
             {

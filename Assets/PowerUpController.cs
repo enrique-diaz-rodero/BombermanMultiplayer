@@ -65,7 +65,7 @@ public class PowerUpController : MonoBehaviourPun
             return;
         }
 
-        if (PhotonNetwork.InRoom)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
         {
             if (player.photonView != null && !player.photonView.IsMine)
             {

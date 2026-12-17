@@ -43,6 +43,14 @@ MonoBehaviour:
   - RpcExplode
   - RpcGenerateMap
   - RpcRequestDestroy
+  - RPC_StartOfficialMatch
+  - RPC_ResetWarmupRound
+  - RpcDestroyBlock
+  - RpcInitialize
+  - RpcSyncMapState
+  - RPC_EndOfficialMatch
+  - RPC_EndWarmupRound
+  - RPC_StartRound
   DisableAutoOpenWizard: 1
   ShowSettings: 0
   DevRegionSetOnce: 0
