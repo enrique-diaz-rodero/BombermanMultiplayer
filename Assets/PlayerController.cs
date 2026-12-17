@@ -38,6 +38,8 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
     public int ActiveBombs => activeBombs;
     public int CurrentMaxBombs => currentMaxBombs;
     public int CurrentExplosionRange => currentExplosionRange;
+    public bool IsLocalHumanControl => !IsBot && (GameSession.IsOfflineBotsMode || !PhotonNetwork.InRoom || (photonView != null && photonView.IsMine));
+
 
     public void OnPhotonInstantiate(PhotonMessageInfo info)
     {
@@ -112,7 +114,7 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
         moveDuration = baseMoveDuration;
         currentMaxBombs = Mathf.Max(1, maxBombs);
 
-        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom && !photonView.IsMine)
+        if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom && (photonView == null || !photonView.IsMine))
         {
             return;
         }
@@ -130,13 +132,13 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
             return;
         }
 
-        bool canControlLocally = GameSession.IsOfflineBotsMode || !PhotonNetwork.InRoom || photonView.IsMine;
-        if (!canControlLocally)
+        bool canSimulateLocally = GameSession.IsOfflineBotsMode || !PhotonNetwork.InRoom || (photonView != null && photonView.IsMine);
+        if (!canSimulateLocally)
         {
             return;
         }
 
-        if (!IsBot)
+        if (IsLocalHumanControl)
         {
             HandleBombInput();
         }
@@ -172,7 +174,7 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
 
         UpdateIgnoredBombState();
 
-        if (IsBot)
+        if (IsBot || !IsLocalHumanControl)
         {
             return;
         }
