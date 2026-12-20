@@ -27,6 +27,7 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
 
     private Vector2Int gridPosition;
     private Vector3 targetWorldPosition;
+    private PlayerSpriteAnimator spriteAnimator;
     private bool isMoving;
     private bool isDead;
 
@@ -34,6 +35,7 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
     public string DisplayName { get; private set; }
     public int RoundId { get; private set; }
     public bool IsMoving => isMoving;
+    public FacingDirection Facing { get; private set; } = FacingDirection.Down;
     public Vector2Int GridPosition => gridPosition;
     public int ActiveBombs => activeBombs;
     public int CurrentMaxBombs => currentMaxBombs;
@@ -99,12 +101,23 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
         SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
         if (sr != null)
         {
-            sr.color = GameSession.GetSkinColor(skinIndex);
+            sr.color = Color.white;
+        }
+
+        if (spriteAnimator == null)
+        {
+            spriteAnimator = GetComponent<PlayerSpriteAnimator>();
+        }
+
+        if (spriteAnimator != null)
+        {
+            spriteAnimator.SetSkin(skinIndex);
         }
     }
 
     private void Awake()
     {
+        spriteAnimator = GetComponent<PlayerSpriteAnimator>();
         gridPosition = WorldToGrid(transform.position);
         targetWorldPosition = GridToWorld(gridPosition);
     }
@@ -123,6 +136,11 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
         targetWorldPosition = GridToWorld(gridPosition);
         transform.position = targetWorldPosition;
         isMoving = false;
+
+        if (spriteAnimator != null)
+        {
+            spriteAnimator.SetMoving(false);
+        }
     }
 
     private void Update()
@@ -154,6 +172,11 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
             {
                 transform.position = targetWorldPosition;
                 isMoving = false;
+
+                if (spriteAnimator != null)
+                {
+                    spriteAnimator.SetMoving(false);
+                }
             }
             else
             {
@@ -164,6 +187,11 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
                 {
                     transform.position = targetWorldPosition;
                     isMoving = false;
+
+                    if (spriteAnimator != null)
+                    {
+                        spriteAnimator.SetMoving(false);
+                    }
                 }
                 else
                 {
@@ -206,9 +234,40 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
         gridPosition = nextCell;
         targetWorldPosition = nextWorldPosition;
         isMoving = true;
+
+        SetFacingFromDirection(direction);
+
+        if (spriteAnimator != null)
+        {
+            spriteAnimator.SetMoving(true);
+        }
+
         return true;
     }
+    private void SetFacingFromDirection(Vector2Int direction)
+    {
+        if (direction.x > 0)
+        {
+            Facing = FacingDirection.Right;
+        }
+        else if (direction.x < 0)
+        {
+            Facing = FacingDirection.Left;
+        }
+        else if (direction.y > 0)
+        {
+            Facing = FacingDirection.Up;
+        }
+        else if (direction.y < 0)
+        {
+            Facing = FacingDirection.Down;
+        }
 
+        if (spriteAnimator != null)
+        {
+            spriteAnimator.SetFacing(Facing);
+        }
+    }
     private void HandleBombInput()
     {
         if (Time.timeScale == 0f)
