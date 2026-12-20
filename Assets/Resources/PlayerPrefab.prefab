@@ -108,11 +108,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 79a42b32a8d98a24081c2852f83ed013, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
-  baseMoveDuration: 0.143
+  baseMoveDuration: 0.19
   currentMaxBombs: 1
   currentExplosionRange: 2
   gridSize: 1
-  moveDuration: 0.3
+  moveDuration: 0.19
   obstacleLayer:
     serializedVersion: 2
     m_Bits: 4294967295
