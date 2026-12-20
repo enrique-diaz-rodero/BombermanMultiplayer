@@ -479,7 +479,11 @@ public class LobbyUI : MonoBehaviourPunCallbacks
 
     public void StartGame()
     {
-        if (!PhotonNetwork.IsMasterClient || PhotonNetwork.CurrentRoom == null || GetConfiguredTotalOnlinePlayers() < 2)
+        if (!PhotonNetwork.InRoom ||
+        PhotonNetwork.NetworkClientState != Photon.Realtime.ClientState.Joined ||
+        !PhotonNetwork.IsMasterClient ||
+        PhotonNetwork.CurrentRoom == null ||
+        GetConfiguredTotalOnlinePlayers() < 2)
         {
             return;
         }
@@ -489,7 +493,6 @@ public class LobbyUI : MonoBehaviourPunCallbacks
             startGameButton.interactable = false;
         }
 
-        GameManager.IsOfficialMatchRunning = true;
         Hashtable props = new Hashtable
         {
             { GameManager.GameStartedPropertyKey, true },
@@ -525,7 +528,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     {
         suppressNextLeftRoomStatus = false;
 
-        if (PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom != null)
+        if (PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom != null)
         {
             GameManager.IsOfficialMatchRunning = false;
             Hashtable props = new Hashtable
@@ -620,7 +623,9 @@ public class LobbyUI : MonoBehaviourPunCallbacks
 
     public override void OnDisconnected(DisconnectCause cause)
     {
+        if (cause == DisconnectCause.ApplicationQuit) return;
         if (GameSession.IsOfflineBotsMode) return;
+
         RefreshUI();
         UpdateStatus($"Desconectado: {cause}");
     }

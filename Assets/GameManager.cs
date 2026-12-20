@@ -21,6 +21,9 @@ public class GameManager : MonoBehaviourPunCallbacks
     public const string RoundIdPropertyKey = "roundId";
     public const string ActiveActorsPropertyKey = "activeActors";
     public const string PlayerSpectatorPropertyKey = "isSpectator";
+    public const string MatchEndedPropertyKey = "matchEnded";
+    public const string WinnerNamePropertyKey = "winnerName";
+    public const string EndMessagePropertyKey = "endMessage";
 
     public static bool isGameStarted = false;
 
@@ -64,6 +67,7 @@ public class GameManager : MonoBehaviourPunCallbacks
     private bool hadAlivePlayers;
     private bool hasResetMapForSecondPlayer;
     private bool suppressToggleCallback;
+    private bool pendingReturnToLobby;
 
     private void Awake()
     {
@@ -196,6 +200,11 @@ public class GameManager : MonoBehaviourPunCallbacks
 
     private void Update()
     {
+        if (Time.timeScale == 0f && PhotonNetwork.InRoom)
+        {
+            PhotonNetwork.SendAllOutgoingCommands();
+        }
+
         bool changed = SyncAlivePlayers();
         bool startedNow = UpdateMatchStartState();
 
@@ -280,10 +289,38 @@ public class GameManager : MonoBehaviourPunCallbacks
         Time.timeScale = 1f;
         IsOfficialMatchRunning = false;
         GameSession.IsOfflineBotsMode = false;
-        if (PhotonNetwork.InRoom) PhotonNetwork.LeaveRoom();
-        UnityEngine.SceneManagement.SceneManager.LoadScene("LobbyScene");
+
+        if (PhotonNetwork.InRoom && PhotonNetwork.NetworkClientState != Photon.Realtime.ClientState.Leaving)
+        {
+            pendingReturnToLobby = true;
+            PhotonNetwork.LeaveRoom();
+            return;
+        }
+
+        pendingReturnToLobby = false;
+        UnityEngine.SceneManagement.SceneManager.LoadScene(string.IsNullOrEmpty(lobbySceneName) ? "LobbyScene" : lobbySceneName);
     }
 
+    public override void OnLeftRoom()
+    {
+        base.OnLeftRoom();
+        Time.timeScale = 1f;
+        IsOfficialMatchRunning = false;
+        GameSession.IsOfflineBotsMode = false;
+
+        if (pendingReturnToLobby)
+        {
+            pendingReturnToLobby = false;
+            UnityEngine.SceneManagement.SceneManager.LoadScene(string.IsNullOrEmpty(lobbySceneName) ? "LobbyScene" : lobbySceneName);
+        }
+    }
+
+    private static bool CanSyncRoomProperties()
+    {
+        return PhotonNetwork.InRoom
+            && PhotonNetwork.NetworkClientState == Photon.Realtime.ClientState.Joined
+            && PhotonNetwork.CurrentRoom != null;
+    }
 
     [PunRPC]
     public void RPC_StartOfficialMatch()
@@ -407,6 +444,9 @@ public class GameManager : MonoBehaviourPunCallbacks
 
     public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
     {
+
+        Debug.Log($"[GM] RoomProps {(PhotonNetwork.IsMasterClient ? "MASTER" : "CLIENT")} keys={string.Join(",", propertiesThatChanged.Keys)} timeScale={Time.timeScale} matchHasEnded={matchHasEnded}"); // Borrarrrrrrrr
+
         if (propertiesThatChanged == null)
         {
             return;
@@ -435,12 +475,62 @@ public class GameManager : MonoBehaviourPunCallbacks
 
         if (propertiesThatChanged.TryGetValue(RoundIdPropertyKey, out object roundObj) && roundObj is int roundId)
         {
+            Debug.Log($"[GM] RPC_StartRound {(PhotonNetwork.IsMasterClient ? "MASTER" : "CLIENT")} round={roundId} timeScaleAntes={Time.timeScale} matchHasEndedAntes={matchHasEnded}"); // Borrarrrrrrrrrrrr
+
             currentRoundId = Mathf.Max(1, roundId);
+
+            // Si cambia la ronda, desbloqueamos cualquier estado de fin de ronda anterior
+            if (matchHasEnded)
+            {
+                matchHasEnded = false;
+                Time.timeScale = 1f;
+                lastDisplayedCount = -1;
+                stateChanged = true;
+            }
         }
 
         if (propertiesThatChanged.TryGetValue(GameStartedPropertyKey, out object startedValue) && startedValue is bool started)
         {
             IsOfficialMatchRunning = started;
+            stateChanged = true;
+        }
+
+        if (propertiesThatChanged.TryGetValue(MatchEndedPropertyKey, out object endedObj) && endedObj is bool ended)
+        {
+            if (ended)
+            {
+                matchHasEnded = true;
+
+                if (IsOfficialMatchRunning)
+                {
+                    Time.timeScale = 0f;
+                }
+
+                string endMsg = propertiesThatChanged.TryGetValue(EndMessagePropertyKey, out object msgObj)
+                    ? msgObj as string
+                    : string.Empty;
+
+                if (playersAliveText != null && !string.IsNullOrEmpty(endMsg))
+                {
+                    playersAliveText.text = endMsg;
+                }
+
+                RefreshOnlineUI();
+            }
+            else
+            {
+                // Al limpiarse MatchEnded (nueva ronda/warmup), desbloqueamos y restauramos el tiempo
+                if (matchHasEnded)
+                {
+                    Debug.Log($"[GM] MatchEnded=false recibido {(PhotonNetwork.IsMasterClient ? "MASTER" : "CLIENT")} matchHasEnded={matchHasEnded} timeScale={Time.timeScale}"); // Borrarrrrrrrrrr
+                    matchHasEnded = false;
+                    Debug.Log($"[GM] MatchEnded=false recibido {(PhotonNetwork.IsMasterClient ? "MASTER" : "CLIENT")} matchHasEnded={matchHasEnded} timeScale={Time.timeScale}"); // Borrarrrrrrrrrr
+                    Time.timeScale = 1f;
+                    lastDisplayedCount = -1;
+                    UpdateStatusText();
+                }
+            }
+
             stateChanged = true;
         }
 
@@ -816,17 +906,40 @@ public class GameManager : MonoBehaviourPunCallbacks
 
                 matchHasEnded = true;
 
-                if (!IsOfficialMatchRunning)
+                string endMessage = !IsOfficialMatchRunning
+                    ? BuildOnlineWarmupEndMessage(aliveCount, expectedPlayers)
+                    : (aliveCount == 1 ? $"¡Ganador: {GetWinnerName()}!" : "¡Empate!");
+
+                Debug.Log($"[GM] EndRound online {(PhotonNetwork.IsMasterClient ? "MASTER" : "CLIENT")} official={IsOfficialMatchRunning} msg={endMessage}"); // Borrarrrrrrr
+
+                Hashtable props = new Hashtable
+            {
+                { MatchEndedPropertyKey, true },
+                { WinnerNamePropertyKey, aliveCount == 1 ? GetWinnerName() : string.Empty },
+                { EndMessagePropertyKey, endMessage }
+            };
+                PhotonNetwork.CurrentRoom.SetCustomProperties(props);
+
+                if (playersAliveText != null)
                 {
-                    string warmupEndMessage = BuildOnlineWarmupEndMessage(aliveCount, expectedPlayers);
-                    photonView.RPC(nameof(RPC_EndWarmupRound), RpcTarget.All, warmupEndMessage);
-                    return;
+                    playersAliveText.text = endMessage;
                 }
 
-                string officialEndMessage = aliveCount == 1
-                    ? $"¡Ganador: {GetWinnerName()}!"
-                    : "¡Empate!";
-                photonView.RPC(nameof(RPC_EndOfficialMatch), RpcTarget.All, officialEndMessage);
+                if (IsOfficialMatchRunning)
+                {
+                    Time.timeScale = 0f;
+                }
+
+                StopAllCoroutines();
+                if (IsOfficialMatchRunning)
+                {
+                    StartCoroutine(RestartToWarmupAfterOfficialDelay());
+                }
+                else
+                {
+                    StartCoroutine(ReloadWarmupAfterDelay());
+                }
+
                 return;
             }
 
@@ -1014,7 +1127,9 @@ public class GameManager : MonoBehaviourPunCallbacks
                 { RoundIdPropertyKey, nextRoundId },
                 { ActiveActorsPropertyKey, activeActors },
                 { FillWithBotsPropertyKey, GameSession.OnlineFillWithBots },
-                { BotTargetPlayersPropertyKey, GameSession.OnlineBotTargetPlayers }
+                { BotTargetPlayersPropertyKey, GameSession.OnlineBotTargetPlayers },
+                { MatchEndedPropertyKey, false },
+                { EndMessagePropertyKey, "" }
             };
             PhotonNetwork.CurrentRoom.SetCustomProperties(props);
 
@@ -1043,6 +1158,8 @@ public class GameManager : MonoBehaviourPunCallbacks
     [PunRPC]
     private void RPC_StartRound(int roundId, bool isOfficial, int[] activeActors)
     {
+        Debug.Log($"[GM] RPC_StartRound round={roundId} isOfficial={isOfficial} isMaster={PhotonNetwork.IsMasterClient} timeScaleAntes={Time.timeScale} matchEndedAntes={matchHasEnded}"); // borrar
+
         StopAllCoroutines();
         Time.timeScale = 1f;
         IsOfficialMatchRunning = isOfficial;
@@ -1215,6 +1332,9 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         yield return new WaitForSecondsRealtime(returnToLobbyDelay);
         Time.timeScale = 1f;
+
+        Debug.Log($"[GM] RestartDelay terminado {(PhotonNetwork.IsMasterClient ? "MASTER" : "CLIENT")} timeScale={Time.timeScale} InRoom={PhotonNetwork.InRoom}"); // Borrarrrrrr
+
         IsOfficialMatchRunning = false;
 
         if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)

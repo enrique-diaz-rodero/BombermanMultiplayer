@@ -7,12 +7,12 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
 {
     private const float CellCenterOffset = 0.5f;
 
-    public float baseMoveDuration = 0.143f;
+    public float baseMoveDuration = 0.25f;
     public int currentMaxBombs = 1;
     public int currentExplosionRange = 2;
 
-    [SerializeField] private float gridSize = 1f;
-    [SerializeField] private float moveDuration = 0.143f;
+    [SerializeField] private float gridSize = 1;
+    [SerializeField] private float moveDuration = 0.25f;
     [SerializeField] private LayerMask obstacleLayer = ~0;
     [SerializeField] private string wallTag = "Muro";
     [SerializeField] private string blockTag = "Block";
@@ -356,7 +356,7 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
         switch (type)
         {
             case PowerUpType.Speed:
-                moveDuration = Mathf.Max(0.03f, moveDuration * 0.5f);
+                moveDuration = Mathf.Max(0.07f, moveDuration * 0.779f);
                 break;
             case PowerUpType.BombCapacity:
                 currentMaxBombs++;
