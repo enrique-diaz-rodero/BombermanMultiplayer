@@ -14,6 +14,7 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
     [SerializeField] private string wallTag = "Muro";
     [SerializeField] private string blockTag = "Block";
     [Header("Explosion Visual")]
+
     [SerializeField] private float explosionVisualScale = 0.8f;
     [SerializeField] private Sprite explosionCenterSprite;
     [SerializeField] private Sprite explosionHorizontalSprite;
@@ -22,6 +23,13 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
     [SerializeField] private Sprite explosionRightSprite;
     [SerializeField] private Sprite explosionUpSprite;
     [SerializeField] private Sprite explosionDownSprite;
+    [Header("Explosion Audio")]
+    [SerializeField] private AudioClip explosionClip;
+    [SerializeField] private float explosionVolume = 0.8f;
+
+    [Header("Place Audio")]
+    [SerializeField] private AudioClip placeBombClip;
+    [SerializeField] private float placeBombVolume = 0.7f;
 
     private float fuseTimer;
     
@@ -52,6 +60,10 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
     private void Start()
     {
         fuseTimer = fuseDuration;
+        if (placeBombClip != null)
+        {
+            AudioSource.PlayClipAtPoint(placeBombClip, transform.position, placeBombVolume);
+        }
     }
 
     private void Update()
@@ -152,6 +164,12 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
         {
             Debug.LogWarning("BombController: explosionPrefab is not assigned.");
             return;
+        }
+
+        if (explosionClip != null)
+        {
+            Vector3 soundPos = Camera.main != null ? Camera.main.transform.position : explosionOrigin;
+            AudioSource.PlayClipAtPoint(explosionClip, soundPos, explosionVolume);
         }
 
         // Centro

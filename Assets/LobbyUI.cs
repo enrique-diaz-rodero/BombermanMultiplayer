@@ -23,6 +23,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     [SerializeField] private Button nextSkinButton;
     [SerializeField] private TMP_Text skinText;
     [SerializeField] private Image skinPreviewImage;
+    [SerializeField] private Sprite[] skinPreviewSprites = new Sprite[4];
     [SerializeField] private Button offlineBotsButton;
     [SerializeField] private Button playOnlineButton;
 
@@ -53,6 +54,10 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     [SerializeField] private byte maxPlayers = NetworkManager.MaxPlayersPerRoom;
     [SerializeField] private string gameSceneName = "SampleScene";
 
+    [Header("Audio UI")]
+    [SerializeField] private AudioSource uiAudioSource;
+    [SerializeField] private AudioClip clickClip;
+
     private bool suppressNextLeftRoomStatus;
     private bool suppressToggleCallback;
 
@@ -78,6 +83,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         if (fillWithBotsToggle != null) fillWithBotsToggle.onValueChanged.AddListener(OnOnlineFillWithBotsChanged);
         if (decreaseOnlineBotTargetButton != null) decreaseOnlineBotTargetButton.onClick.AddListener(DecreaseOnlineBotTarget);
         if (increaseOnlineBotTargetButton != null) increaseOnlineBotTargetButton.onClick.AddListener(IncreaseOnlineBotTarget);
+        if (nicknameInputField != null) nicknameInputField.onSelect.AddListener(OnNicknameFieldSelected);
 
         FindStartGameButton();
     }
@@ -86,6 +92,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
     {
         Time.timeScale = 1f;
         FindStartGameButton();
+        HookAllButtonSounds();
         GameManager.IsOfficialMatchRunning = false;
         SetLobbyButtonsInteractable(false);
 
@@ -113,6 +120,24 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         }
     }
 
+        private void HookAllButtonSounds()
+    {
+        foreach (Button btn in GetComponentsInChildren<Button>(true))
+        {
+            if (btn == null) continue;
+            btn.onClick.RemoveListener(PlayUiClick);
+            btn.onClick.AddListener(PlayUiClick);
+        }
+    }
+
+    private void PlayUiClick()
+    {
+        if (uiAudioSource != null && clickClip != null)
+        {
+            uiAudioSource.PlayOneShot(clickClip);
+        }
+    }
+
     private void OnDestroy()
     {
         if (prevSkinButton != null) prevSkinButton.onClick.RemoveListener(SelectPreviousSkin);
@@ -133,6 +158,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         if (fillWithBotsToggle != null) fillWithBotsToggle.onValueChanged.RemoveListener(OnOnlineFillWithBotsChanged);
         if (decreaseOnlineBotTargetButton != null) decreaseOnlineBotTargetButton.onClick.RemoveListener(DecreaseOnlineBotTarget);
         if (increaseOnlineBotTargetButton != null) increaseOnlineBotTargetButton.onClick.RemoveListener(IncreaseOnlineBotTarget);
+        if (nicknameInputField != null) nicknameInputField.onSelect.RemoveListener(OnNicknameFieldSelected);
     }
 
     private void ShowMainMenuPanel()
@@ -167,12 +193,23 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         int index = GameSession.NormalizeSkinIndex(GameSession.SelectedSkinIndex);
         if (skinText != null)
         {
-            skinText.text = $"Personaje: {GameSession.GetSkinName(index)}";
+            string[] animalNames = { "Gato", "Zorro", "Mapache", "Pajaro" };
+            int nameIndex = Mathf.Clamp(index, 0, animalNames.Length - 1);
+            skinText.text = $"Personaje: {animalNames[nameIndex]}";
         }
 
         if (skinPreviewImage != null)
         {
-            skinPreviewImage.color = GameSession.GetSkinColor(index);
+            if (skinPreviewSprites != null && index >= 0 && index < skinPreviewSprites.Length && skinPreviewSprites[index] != null)
+            {
+                skinPreviewImage.sprite = skinPreviewSprites[index];
+                skinPreviewImage.color = Color.white;
+                skinPreviewImage.preserveAspect = true;
+            }
+            else
+            {
+                skinPreviewImage.color = GameSession.GetSkinColor(index);
+            }
         }
     }
 
@@ -231,6 +268,7 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         {
             return;
         }
+        PlayUiClick();
 
         GameSession.SetOnlineFillWithBots(isOn);
         SyncOnlineBotConfigToRoom();
@@ -730,5 +768,10 @@ public class LobbyUI : MonoBehaviourPunCallbacks
         {
             statusText.text = message;
         }
+    }
+
+    private void OnNicknameFieldSelected(string currentText)
+    {
+        PlayUiClick();
     }
 }

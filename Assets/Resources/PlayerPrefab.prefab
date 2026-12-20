@@ -121,6 +121,8 @@ MonoBehaviour:
   bombPrefab: {fileID: 4416119110542976185, guid: 0bc21febbcb24468beb953eab5f1c571, type: 3}
   bombPrefabName: BombPrefab
   maxBombs: 1
+  deathClip: {fileID: 8300000, guid: cd146217e6cc7b940aae7aaf78c62ff0, type: 3}
+  deathVolume: 0.8
 --- !u!61 &8721719488469433020
 BoxCollider2D:
   m_ObjectHideFlags: 0

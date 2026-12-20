@@ -49,6 +49,10 @@ public class GameManager : MonoBehaviourPunCallbacks
     [SerializeField] private float returnToLobbyDelay = 5f;
     [SerializeField] private string lobbySceneName = "LobbyScene";
 
+    [Header("Audio")]
+    [SerializeField] private AudioClip victoryClip;
+    [SerializeField] private float victoryVolume = 0.8f;
+
     private readonly List<GameObject> alivePlayers = new List<GameObject>();
     private readonly HashSet<GameObject> knownPlayers = new HashSet<GameObject>();
     private readonly List<int> activeRoundActorNumbers = new List<int>();
@@ -860,6 +864,7 @@ public class GameManager : MonoBehaviourPunCallbacks
                     : "¡Empate!";
             }
 
+            PlayVictorySound();
             Time.timeScale = 0f;
             StartCoroutine(RestartToWarmupAfterOfficialDelay());
             return;
@@ -924,6 +929,7 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         matchHasEnded = true;
         Time.timeScale = 0f;
+        PlayVictorySound();
         RefreshOnlineUI();
 
         if (playersAliveText != null)
@@ -935,6 +941,15 @@ public class GameManager : MonoBehaviourPunCallbacks
         {
             StopAllCoroutines();
             StartCoroutine(RestartToWarmupAfterOfficialDelay());
+        }
+    }
+
+    private void PlayVictorySound()
+    {
+        if (victoryClip != null)
+        {
+            Vector3 pos = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+            AudioSource.PlayClipAtPoint(victoryClip, pos, victoryVolume);
         }
     }
 
