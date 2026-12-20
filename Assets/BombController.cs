@@ -13,6 +13,15 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
     [SerializeField] private LayerMask obstacleLayer = ~0;
     [SerializeField] private string wallTag = "Muro";
     [SerializeField] private string blockTag = "Block";
+    [Header("Explosion Visual")]
+    [SerializeField] private float explosionVisualScale = 0.8f;
+    [SerializeField] private Sprite explosionCenterSprite;
+    [SerializeField] private Sprite explosionHorizontalSprite;
+    [SerializeField] private Sprite explosionVerticalSprite;
+    [SerializeField] private Sprite explosionLeftSprite;
+    [SerializeField] private Sprite explosionRightSprite;
+    [SerializeField] private Sprite explosionUpSprite;
+    [SerializeField] private Sprite explosionDownSprite;
 
     private float fuseTimer;
     
@@ -145,7 +154,8 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
             return;
         }
 
-        SpawnExplosion(explosionOrigin);
+        // Centro
+        SpawnExplosion(explosionOrigin, explosionOrigin, explosionCenterSprite);
 
         Vector2[] directions =
         {
@@ -186,7 +196,10 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
                     break;
                 }
 
-                SpawnExplosion(targetPosition);
+                bool isTip = hitBlock || step == range;
+                Sprite spriteToUse = GetExplosionSprite(direction, isTip);
+
+                SpawnExplosion(targetPosition, explosionOrigin, spriteToUse);
 
                 if (hitBlock)
                 {
@@ -196,9 +209,46 @@ public class BombController : MonoBehaviourPun, IPunInstantiateMagicCallback
         }
     }
 
-    private void SpawnExplosion(Vector3 position)
+    private Sprite GetExplosionSprite(Vector2 direction, bool isTip)
     {
-        Instantiate(explosionPrefab, position, Quaternion.identity);
+        if (direction == Vector2.up)
+        {
+            return isTip ? explosionUpSprite : explosionVerticalSprite;
+        }
+        if (direction == Vector2.down)
+        {
+            return isTip ? explosionDownSprite : explosionVerticalSprite;
+        }
+        if (direction == Vector2.left)
+        {
+            return isTip ? explosionLeftSprite : explosionHorizontalSprite;
+        }
+        if (direction == Vector2.right)
+        {
+            return isTip ? explosionRightSprite : explosionHorizontalSprite;
+        }
+
+        return explosionCenterSprite;
+    }
+
+    private void SpawnExplosion(Vector3 truePosition, Vector3 origin, Sprite sprite)
+    {
+        GameObject explosionInstance = Instantiate(explosionPrefab, truePosition, Quaternion.identity);
+
+        Transform visual = explosionInstance.transform.Find("Visual");
+        if (visual == null)
+        {
+            return;
+        }
+
+        visual.localScale = Vector3.one * explosionVisualScale;
+        visual.position = origin + (truePosition - origin) * explosionVisualScale;
+
+        SpriteRenderer sr = visual.GetComponent<SpriteRenderer>();
+        if (sr != null && sprite != null)
+        {
+            sr.sprite = sprite;
+        }
     }
 
     private void NotifyOwner()
