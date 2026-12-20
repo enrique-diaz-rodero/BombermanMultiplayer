@@ -206,7 +206,8 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         if (Time.timeScale == 0f && PhotonNetwork.InRoom)
         {
-            PhotonNetwork.SendAllOutgoingCommands();
+            PhotonNetwork.NetworkingClient.Service();
+
         }
 
         bool changed = SyncAlivePlayers();
