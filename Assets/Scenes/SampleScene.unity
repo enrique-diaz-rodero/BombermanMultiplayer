@@ -395,6 +395,135 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 253035993}
   m_CullTransparentMesh: 1
+--- !u!1 &363295825
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 363295827}
+  - component: {fileID: 363295826}
+  m_Layer: 0
+  m_Name: MusicPlayer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!82 &363295826
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 363295825}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 8300000, guid: 31c4d7aea4219cf44920083d98c94a7a, type: 3}
+  m_PlayOnAwake: 1
+  m_Volume: 0.1
+  m_Pitch: 1
+  Loop: 1
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 144
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!4 &363295827
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 363295825}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &519420028
 GameObject:
   m_ObjectHideFlags: 0
@@ -1070,6 +1199,12 @@ MonoBehaviour:
   fitCameraToBoard: 1
   indestructibleWallPrefab: {fileID: 1906602550793298710, guid: 6e75c31a4cc16c4459e1f31ed6c9ca5a, type: 3}
   destructibleBlockPrefab: {fileID: 5793096036197553352, guid: 25f5305cb826ab143aa9a2b176a644ce, type: 3}
+  breakBlockClip: {fileID: 8300000, guid: d40d483af38da2648ae132d3a5fcfcda, type: 3}
+  breakBlockVolume: 0.9
+  floorPrefab: {fileID: 1288895771248956633, guid: 2ce29dae979c84e4c925cc5f97196a88, type: 3}
+  floorLeftSprite: {fileID: 21300000, guid: 757cc3d3e2e95ba4c844049001f50806, type: 3}
+  floorCenterSprite: {fileID: 21300000, guid: 105f1c039f764c94b870b5173e77817d, type: 3}
+  floorRightSprite: {fileID: 21300000, guid: 7602a0c73c9a7534dab3507edf868a09, type: 3}
 --- !u!4 &977933686
 Transform:
   m_ObjectHideFlags: 0
@@ -1151,6 +1286,8 @@ MonoBehaviour:
   warmupReloadDelay: 3
   returnToLobbyDelay: 5
   lobbySceneName: LobbyScene
+  victoryClip: {fileID: 8300000, guid: 70c42cb8718ed9941acb30b31814bfed, type: 3}
+  victoryVolume: 0.8
 --- !u!4 &1578191826
 Transform:
   m_ObjectHideFlags: 0
@@ -1490,3 +1627,4 @@ SceneRoots:
   - {fileID: 2047346680}
   - {fileID: 773031473}
   - {fileID: 1578191826}
+  - {fileID: 363295827}

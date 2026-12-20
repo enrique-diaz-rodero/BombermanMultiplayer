@@ -19,6 +19,9 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
     [SerializeField] private GameObject bombPrefab;
     [SerializeField] private string bombPrefabName = "BombPrefab";
     [SerializeField] private int maxBombs = 1;
+    [Header("Audio")]
+    [SerializeField] private AudioClip deathClip;
+    [SerializeField] private float deathVolume = 0.8f;
 
     private int activeBombs;
     private GameObject currentIgnoredBomb;
@@ -390,17 +393,22 @@ public class PlayerController : MonoBehaviourPun, IPunInstantiateMagicCallback
             return;
         }
 
+        isDead = true;
+
+        if (deathClip != null)
+        {
+            AudioSource.PlayClipAtPoint(deathClip, transform.position, deathVolume);
+        }
+
         if (!GameSession.IsOfflineBotsMode && PhotonNetwork.InRoom)
         {
             if (photonView.IsMine)
             {
-                isDead = true;
                 PhotonNetwork.Destroy(gameObject);
             }
         }
         else
         {
-            isDead = true;
             Destroy(gameObject);
         }
     }

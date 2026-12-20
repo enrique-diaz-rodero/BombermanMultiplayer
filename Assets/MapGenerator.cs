@@ -33,6 +33,16 @@ public class MapGenerator : MonoBehaviourPunCallbacks
     [SerializeField] private GameObject indestructibleWallPrefab;
     [SerializeField] private GameObject destructibleBlockPrefab;
 
+    [Header("Audio")]
+    [SerializeField] private AudioClip breakBlockClip;
+    [SerializeField] private float breakBlockVolume = 0.7f;
+
+    [Header("Floor")]
+    [SerializeField] private GameObject floorPrefab;
+    [SerializeField] private Sprite floorLeftSprite;
+    [SerializeField] private Sprite floorCenterSprite;
+    [SerializeField] private Sprite floorRightSprite;
+
     private readonly Dictionary<Vector2Int, GameObject> destructibleBlocks = new Dictionary<Vector2Int, GameObject>();
     private readonly HashSet<Vector2Int> destroyedCellSet = new HashSet<Vector2Int>();
     private readonly List<int> destroyedBlockCoords = new List<int>();
@@ -204,6 +214,7 @@ public class MapGenerator : MonoBehaviourPunCallbacks
             destructibleBlocks.Remove(cell);
             if (block != null)
             {
+                PlayBreakBlockSound(block.transform.position);
                 block.SetActive(false);
                 Destroy(block);
             }
@@ -217,6 +228,7 @@ public class MapGenerator : MonoBehaviourPunCallbacks
         {
             if (hit != null && hit.CompareTag(BlockTag))
             {
+                PlayBreakBlockSound(hit.transform.position);
                 hit.gameObject.SetActive(false);
                 Destroy(hit.gameObject);
             }
@@ -339,6 +351,8 @@ public class MapGenerator : MonoBehaviourPunCallbacks
             {
                 Vector3 cellCenter = GetCellCenterPosition(x, y);
 
+                SpawnFloor(cellCenter, x, max);
+
                 if (IsBorder(x, y, max))
                 {
                     SpawnTile(indestructibleWallPrefab, cellCenter, WallTag, new Vector2Int(x, y));
@@ -358,6 +372,7 @@ public class MapGenerator : MonoBehaviourPunCallbacks
                 }
             }
         }
+
 
         if (fitCameraToBoard)
         {
@@ -423,6 +438,44 @@ public class MapGenerator : MonoBehaviourPunCallbacks
             destructibleBlocks[cell] = instance;
         }
     }
+
+    private void SpawnFloor(Vector3 position, int x, int max)
+    {
+        if (floorPrefab == null)
+        {
+            return;
+        }
+
+        GameObject floor = Instantiate(floorPrefab, position, Quaternion.identity, transform);
+        SpriteRenderer sr = floor.GetComponentInChildren<SpriteRenderer>();
+        if (sr == null)
+        {
+            return;
+        }
+
+        if (x == 0 && floorLeftSprite != null)
+        {
+            sr.sprite = floorLeftSprite;
+        }
+        else if (x == max && floorRightSprite != null)
+        {
+            sr.sprite = floorRightSprite;
+        }
+        else if (floorCenterSprite != null)
+        {
+            sr.sprite = floorCenterSprite;
+        }
+    }
+
+    private void PlayBreakBlockSound(Vector3 position)
+    {
+        if (breakBlockClip != null)
+        {
+            Vector3 soundPos = Camera.main != null ? Camera.main.transform.position : position;
+            AudioSource.PlayClipAtPoint(breakBlockClip, soundPos, breakBlockVolume);
+        }
+    }
+
 
     private Vector2Int WorldToGrid(Vector3 worldPosition)
     {
