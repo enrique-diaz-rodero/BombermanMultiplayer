@@ -26,7 +26,7 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
   - Bloques destructibles con **75% de probabilidad**, dejando siempre las 4 esquinas y sus celdas adyacentes libres (*spawns seguros*).
   - Semilla determinista por nombre de sala (`FNV-1a`) y sincronización de bloques destruidos para *late-joiners*.
 - **Sistema de rondas y flujo de sala:**
-  - **Warmup (Calentamiento):** Se juega mientras se espera a más jugadores; no cuenta como victoria oficial. Si un jugador se suicida estando solo muestra el mensaje humorístico `"¿En serio quieres jugar online? Vete al Hello Kitty Online mejor 😂"`; si hay más gente en sala: `"Espero que se te dé mejor la partida que el calentamiento 🤦"`. Al entrar el 2.º jugador se reinicia el mapa una sola vez de forma sincronizada.
+  - **Warmup (Calentamiento):** Se juega mientras se espera a más jugadores; no cuenta como victoria oficial. Al entrar el 2.º jugador se reinicia el mapa una sola vez de forma sincronizada.
   - **Partida oficial:** El `MasterClient` puede iniciarla cuando hay ≥ 2 participantes activos (humanos y/o bots configurados).
   - **Espectadores (Late-join):** Los jugadores que entren con la partida oficial ya iniciada pasan a modo espectador hasta la siguiente ronda.
   - **Traspaso de Master:** Gestión automática por antigüedad con `OnMasterClientSwitched` y actualización de UI.
@@ -64,12 +64,12 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
 - **Lenguaje:** C# (.NET Standard 2.1).
 - **Red y Matchmaking:** Photon PUN 2 (`com.exitgames.photon`), Photon Cloud.
 - **Testing multijugador local:** [ParrelSync](https://github.com/VeriorPies/ParrelSync) (clonación del proyecto en el Editor).
-- **Control de versiones:** Git + GitHub (flujo con ramas `main`, `enrique`, `mamen` y Pull Requests).
+- **Control de versiones:** Git + GitHub (flujo con ramas `main`, `enrique`, `mamen`, `ui-sprites-checkpoint`  y Pull Requests).
 - **IA y Automatización:**
   - **Unity MCP** (`com.coplaydev.unity-mcp`) para exponer escenas, GameObjects, componentes y scripts a agentes.
   - **Antigravity CLI (`agy`)** con Gemini como agente principal en la nube.
   - **Parley + IA Local (Ollama / LM Studio / Bionic)** con modelos `qwen2.5-coder:7b`, `llama3.1:8b` y `gpt-oss-20b` (MXFP4) como alternativa sin tokens.
-  - **Copiloto conversacional (ChatGPT / Claude)** para diagnóstico de bugs complejos y refactorizaciones puntuales.
+  - **Copiloto conversacional (Deepseek)** para diagnóstico de bugs complejos y refactorizaciones puntuales.
 
 ---
 
