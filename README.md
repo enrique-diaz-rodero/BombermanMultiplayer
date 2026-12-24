@@ -10,14 +10,14 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
 
 | Miembro | GitHub | Rol principal |
 | :--- | :--- | :--- |
-| **Enrique Díaz Roderó** | [@enrique-diaz-rodero](https://github.com) | Arquitectura de red (Photon PUN 2), Gameplay core, sincronización de rondas, integración MCP/IA |
-| **Mamen Busquets** | [@MamenBusquets](https://github.com) | Generación de mapas, integración de sprites/animaciones Pixel Art, audio, UI/Lobby y pruebas |
+| **Enrique Díaz Roderó** | [@enrique-diaz-rodero](https://github.com/enrique-diaz-rodero) | Arquitectura de red (Photon PUN 2), Gameplay core, sincronización de rondas, integración MCP/IA |
+| **Mamen Busquets** | [@MamenBusquets](https://github.com/MamenBusquets) | Generación de mapas, integración de sprites/animaciones Pixel Art, audio, UI/Lobby y pruebas |
 
 ---
 
 ## 📦 Descarga
 
-[Descargar Bomberman Multiplayer para Windows (v1.0.0)](https://github.com)
+[Descargar Bomberman Multiplayer para Windows (v1.0.0)](https://github.com/enrique-diaz-rodero/BombermanMultiplayer/releases/latest)
 
 > El archivo descargado es un `.zip`. Descomprímelo y ejecuta `BombermanMultiplayer.exe`.
 
@@ -71,7 +71,7 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
 - **Motor:** Unity 6.3 LTS (`6000.3.29f1`), renderizado 2D / URP 2D con `Global Light 2D`.
 - **Lenguaje:** C# (.NET Standard 2.1).
 - **Red y Matchmaking:** Photon PUN 2 (`com.exitgames.photon`), Photon Cloud.
-- **Testing multijugador local:** [ParrelSync](https://github.com) (clonación del proyecto en el Editor).
+- **Testing multijugador local:** [ParrelSync](https://github.com/VeriorPies/ParrelSync) (clonación del proyecto en el Editor).
 - **Control de versiones:** Git + GitHub (flujo con ramas `main`, `enrique`, `mamen` y Pull Requests).
 - **IA y Automatización:**
   - **Unity MCP** (`com.coplaydev.unity-mcp`) para exponer escenas, GameObjects, componentes y scripts a agentes.
@@ -88,7 +88,7 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
 2. Editor de código (Visual Studio Community o VS Code con soporte C#).
 3. Cuenta gratuita de **Photon Engine** con una **AppID Realtime** configurada en `Assets/Photon/PhotonUnityNetworking/Resources/PhotonServerSettings.asset`.
 4. (Opcional para test local de 2 jugadores) Paquete **ParrelSync** instalado vía Package Manager:
-   `https://github.com`
+   `https://github.com/VeriorPies/ParrelSync.git?path=/ParrelSync`
 
 ### Configuración de escenas (Build Profiles)
 En `File > Build Profiles > Scene List` deben estar exactamente en este orden:
