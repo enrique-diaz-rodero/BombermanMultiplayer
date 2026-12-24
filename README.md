@@ -10,16 +10,16 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
 
 | Miembro | GitHub | Rol principal |
 | :--- | :--- | :--- |
-| **Enrique Díaz Roderó** | [@enrique-diaz-rodero](https://github.com/enrique-diaz-rodero) | Arquitectura de red (Photon PUN 2), Gameplay core, sincronización de rondas, integración MCP/IA |
-| **Mamen Busquets** | [@MamenBusquets](https://github.com/MamenBusquets) | Generación de mapas, integración de sprites/animaciones Pixel Art, audio, UI/Lobby y pruebas |
+| **Enrique Díaz Roderó** | [@enrique-diaz-rodero](https://github.com) | Arquitectura de red (Photon PUN 2), Gameplay core, sincronización de rondas, integración MCP/IA |
+| **Mamen Busquets** | [@MamenBusquets](https://github.com) | Generación de mapas, integración de sprites/animaciones Pixel Art, audio, UI/Lobby y pruebas |
 
 ---
 
 ## 📦 Descarga
 
-[Descargar Bomberman Multiplayer para Windows (v1.0.0)](https://github.com/enrique-diaz-rodero/BombermanMultiplayer/releases/latest)
+[Descargar Bomberman Multiplayer para Windows (v1.0.0)](https://github.com)
 
-> El archivo descargado es un `.zip`. Descomprímelo por completo y ejecuta `BombermanMultiplayer.exe`.
+> El archivo descargado es un `.zip`. Descomprímelo y ejecuta `BombermanMultiplayer.exe`.
 
 ---
 
@@ -71,7 +71,7 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
 - **Motor:** Unity 6.3 LTS (`6000.3.29f1`), renderizado 2D / URP 2D con `Global Light 2D`.
 - **Lenguaje:** C# (.NET Standard 2.1).
 - **Red y Matchmaking:** Photon PUN 2 (`com.exitgames.photon`), Photon Cloud.
-- **Testing multijugador local:** [ParrelSync](https://github.com/VeriorPies/ParrelSync) (clonación del proyecto en el Editor).
+- **Testing multijugador local:** [ParrelSync](https://github.com) (clonación del proyecto en el Editor).
 - **Control de versiones:** Git + GitHub (flujo con ramas `main`, `enrique`, `mamen` y Pull Requests).
 - **IA y Automatización:**
   - **Unity MCP** (`com.coplaydev.unity-mcp`) para exponer escenas, GameObjects, componentes y scripts a agentes.
@@ -88,7 +88,7 @@ Proyecto académico desarrollado en equipo combinando **agentes de IA conectados
 2. Editor de código (Visual Studio Community o VS Code con soporte C#).
 3. Cuenta gratuita de **Photon Engine** con una **AppID Realtime** configurada en `Assets/Photon/PhotonUnityNetworking/Resources/PhotonServerSettings.asset`.
 4. (Opcional para test local de 2 jugadores) Paquete **ParrelSync** instalado vía Package Manager:
-   `https://github.com/VeriorPies/ParrelSync.git?path=/ParrelSync`
+   `https://github.com`
 
 ### Configuración de escenas (Build Profiles)
 En `File > Build Profiles > Scene List` deben estar exactamente en este orden:
@@ -113,7 +113,6 @@ En `File > Build Profiles > Scene List` deben estar exactamente en este orden:
 ---
 
 ## 🏗️ Arquitectura del código
-
 ```text
 Assets/
 ├── Scenes/
@@ -146,6 +145,7 @@ Assets/
 └── Audio/                        # SFX y BGM
 ```
 
+
 ### Flujo de red clave (Photon PUN 2)
 
 - **Room Custom Properties:** `isGameStarted`, `fillBots`, `botTarget`, `roundId`, `activeActors`, `matchEnded`, `winnerName`, `endMessage`, `mapSeed`, `mapPlayerCount`, `mapGenId`.
@@ -155,3 +155,53 @@ Assets/
   - En `PlayerController`, el input se restringe a humanos locales (`!IsBot && (offline || photonView.IsMine)`).
 - **Sincronización de fin de ronda y desbloqueo:**
   - El estado de fin de ronda se propaga mediante `MatchEndedPropertyKey` + `EndMessagePropertyKey` en Room Properties (en lugar de depender solo de RPC sobre objetos de escena).
+  - Cuando `Time.timeScale == 0f` (pausa de victoria), `GameManager.Update()` llama a `PhotonNetwork.NetworkingClient.Service()` para mantener vivos el envío/recepción de paquetes y ACKs de Photon (ya que `FixedUpdate` se detiene con `timeScale = 0`).
+
+---
+
+## 🤖 Desarrollo con Agentes de IA y Proceso de Depuración
+
+El requisito principal del **DevChallenge 3** era desarrollar el proyecto con agentes de IA y documentar el proceso real. Nuestra experiencia incluyó aciertos, límites de cuota y el fracaso práctico de los modelos locales pequeños.
+
+### Herramientas y evolución
+1. **Configuración inicial y Unity MCP:**
+   - Instalación de **Unity MCP** y **Antigravity CLI (`agy`)**.
+   - Uso de `agy` para generar la base: `PlayerController`, `MapGenerator`, `BombController`, `ExplosionController`, `GameManager`, `LobbyUI` y `NetworkManager`.
+   - Aprendizaje clave: no pedirle que edite `.unity`/`.prefab`/`.meta` como YAML a mano; usar siempre MCP para preservar GUIDs.
+2. **Fracaso de la IA local para *tool-calling*:**
+   - Probamos Ollama, LM Studio y Bionic con `qwen2.5-coder:7b`, `llama3.1:8b` y `gpt-oss-20b` (MXFP4) en equipos con RTX 3060 Ti / 4060 Ti (8 GB VRAM) y 16–32 GB de RAM.
+   - Aunque se configuró *offload* de expertos MoE a CPU (`n_cpu_moe`), contexto 8192, KV Cache `Q8_0` y `Parley`, los modelos fallaban al invocar herramientas MCP: devolvían JSON en texto plano, entraban en bucles de `old_string was not found`, excedían límites de contexto (`openai_round_limit`) o devolvían `openai_stream_error`.
+   - Incluso tareas mínimas (cambiar `moveDuration`) consumían horas de iteración sin resultado estable, lo que motivó volver a `agy` cuando se reiniciaban los tokens semanales y usar un chat copiloto para los parches finales.
+3. **Límites de `agy` y trabajo híbrido:**
+   - `agy` resolvió correctamente la base y la mayoría de refactorizaciones (Lobby, bots, Warmup, power-ups), pero en tareas muy largas agotaba cuota a mitad de proceso dejando archivos a medio editar.
+   - La solución fue dividir en prompts atómicos, revisar con `git diff`/`grep` y aplicar ajustes precisos.
+
+### Bugs críticos resueltos durante el desarrollo
+
+| Problema detectado | Causa | Solución aplicada |
+| :--- | :--- | :--- |
+| `CS0120: PhotonView.IsMine` | Uso estático de `PhotonView.IsMine` | Buscar instancia con `FindObjectsByType<PhotonView>(FindObjectsSortMode.None)` y comprobar `vista.IsMine && !IsBot` |
+| `Operation SetProperties (252) ... client state: Leaving` | `SetCustomProperties` invocado tras `LeaveRoom()` | Guards `!PhotonNetwork.InRoom` y `NetworkClientState != Joined`; quitar `IsOfficialMatchRunning = true` prematuro en `LobbyUI.StartGame()`; esperar `OnLeftRoom()` |
+| Cliente congelado (`timeScale=0`) cuando gana el Master | `Time.timeScale = 0` detenía `FixedUpdate()` y Photon dejaba de procesar ACKs/mensajes entrantes; además se pausaba en Warmup | Pausar solo si `IsOfficialMatchRunning == true`; llamar a `PhotonNetwork.NetworkingClient.Service()` en `Update()` cuando `Time.timeScale == 0f` |
+| Cámara siguiendo a un bot en el Master | Los bots creados con `InstantiateRoomObject` tienen `IsMine == true` en Master | Filtrar `!IsBot` y usar slots deterministas por `ActorNumber` |
+| Doble `StartGameButton` / botones muertos | Restos de UI en `OnlineLobbyPanel` y `SetLobbyButtonsInteractable(false)` | Eliminar botón duplicado, asignar referencias por MCP y reactivar en `RefreshUI()` |
+
+---
+
+## 📌 Decisiones de diseño y descartes
+
+- **Descartado *Among Us* / Isaac completo:** Complejidad excesiva para 4 semanas (roles ocultos, sinergias de ítems, procedural complejo). Bomberman ofrece núcleo sólido, legible y sincronizable en red.
+- **Mapa procedural con semilla determinista en lugar de mapa fijo:** Mantiene la rejugabilidad y garantiza igualdad entre clientes.
+- **Room Properties para estado de ronda/fin:** Más fiable que RPCs sobre `PhotonView` de escena cuando el objeto no se instancia por red.
+- **Modo offline con bots independiente de Photon:** Permite demo y pruebas sin conexión.
+
+---
+
+## 📄 Licencia y créditos
+
+Proyecto académico sin ánimo de lucro desarrollado para el **DevChallenge 3**.
+
+- Sprites Pixel Art y recursos de audio libres/CC0 integrados en el repositorio.
+- Photon PUN 2 (Free Tier) © Exit Games GmbH.
+- ParrelSync © VeriorPies (MIT).
+- Unity MCP © CoplayDev (MIT).
